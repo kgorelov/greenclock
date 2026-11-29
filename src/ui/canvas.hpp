@@ -33,6 +33,7 @@ public:
     void clear_text_area();
 
     void pixel(int x, int y, bool on);
+    void vline_viewport(int x, int y_top, int y_bottom, bool on = true);
     int glyph(int x, int y, char c);
     void text(int x, int y, const char* value);
     void number(int x, int y, int value, unsigned width, bool zero_pad = true);

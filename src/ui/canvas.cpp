@@ -25,6 +25,22 @@ void Canvas::pixel(int x, int y, bool on) {
     display_.set_pixel(x, y, on);
 }
 
+void Canvas::vline_viewport(int x, int y_top, int y_bottom, bool on) {
+    if (x < 0 || x >= board::kTextViewportWidth) {
+        return;
+    }
+    if (y_top > y_bottom) {
+        const int tmp = y_top;
+        y_top = y_bottom;
+        y_bottom = tmp;
+    }
+    for (int y = y_top; y <= y_bottom; ++y) {
+        if (y >= 0 && y < board::kTextViewportHeight) {
+            display_.set_pixel(board::kTextViewportX + x, board::kTextViewportY + y, on);
+        }
+    }
+}
+
 int Canvas::glyph(int x, int y, char c) {
     const Glyph& g = get_glyph(c);
     const int abs_x = board::kTextViewportX + x;

@@ -52,15 +52,15 @@ int main() {
     services::TempHistoryService temp_history_service;
     services::ConfigService config_service;
 
-    services::AppConfig saved_cfg{};
-    const bool config_loaded = config_service.load(saved_cfg);
-    brightness_service.set_mode(saved_cfg.brightness_mode);
-    brightness_service.set_manual_level(services::brightness_percent_to_level(saved_cfg.brightness_percent));
-    sound_service.set_volume_percent(saved_cfg.alarm_volume_percent);
-    sound_service.set_alarm_melody(saved_cfg.alarm_melody_index);
-    alarm_service.set_hourly_chime_enabled(saved_cfg.hourly_chime_enabled);
-    alarm_service.set_alarm(0, saved_cfg.alarm0);
-    night_mode_service.set_config(saved_cfg.night_mode);
+    services::AppConfig app_config{};
+    const bool config_loaded = config_service.load(app_config);
+    brightness_service.set_mode(app_config.brightness_mode);
+    brightness_service.set_manual_level(services::brightness_percent_to_level(app_config.brightness_percent));
+    sound_service.set_volume_percent(app_config.alarm_volume_percent);
+    sound_service.set_alarm_melody(app_config.alarm_melody_index);
+    alarm_service.set_hourly_chime_enabled(app_config.hourly_chime_enabled);
+    alarm_service.set_alarm(0, app_config.alarm0);
+    night_mode_service.set_config(app_config.night_mode);
 
     drivers::DateTime init_dt{};
     const bool init_valid = clock_service.get_time(init_dt);
@@ -75,7 +75,14 @@ int main() {
     display.set_brightness(applied_brightness);
 
     ui::Canvas canvas(display);
-    apps::ClockApp clock_app(clock_service, alarm_service, brightness_service, config_service);
+    apps::ClockApp clock_app(clock_service,
+                             alarm_service,
+                             brightness_service,
+                             sound_service,
+                             night_mode_service,
+                             temp_history_service,
+                             config_service,
+                             app_config);
     apps::ApplicationManager app_manager;
     app_manager.start(clock_app);
 
@@ -91,12 +98,12 @@ int main() {
             board.print_boot_banner();
             std::printf("[config] loaded=%s mode=%s manual=%u%% alarm=%s %02u:%02u (%s)\n",
                         config_loaded ? "flash" : "defaults",
-                        saved_cfg.brightness_mode == services::BrightnessMode::Auto ? "auto" : "manual",
-                        saved_cfg.brightness_percent,
-                        saved_cfg.alarm0.enabled ? "ON" : "OFF",
-                        saved_cfg.alarm0.hour,
-                        saved_cfg.alarm0.minute,
-                        services::SoundService::melody_name(saved_cfg.alarm_melody_index));
+                        app_config.brightness_mode == services::BrightnessMode::Auto ? "auto" : "manual",
+                        app_config.brightness_percent,
+                        app_config.alarm0.enabled ? "ON" : "OFF",
+                        app_config.alarm0.hour,
+                        app_config.alarm0.minute,
+                        services::SoundService::melody_name(app_config.alarm_melody_index));
         }
         was_usb_connected = usb_connected;
 
@@ -110,7 +117,7 @@ int main() {
             if (event.type == drivers::ButtonEventType::Press && night_mode_service.wake_on_button(now_us)) {
                 continue;
             }
-            if (saved_cfg.button_sound_enabled && !night_mode_service.is_quiet_active() &&
+            if (app_config.button_sound_enabled && !night_mode_service.is_quiet_active() &&
                 event.type == drivers::ButtonEventType::Press) {
                 sound_service.play_click(now_us);
             }
