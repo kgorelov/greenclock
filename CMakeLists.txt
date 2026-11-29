@@ -25,11 +25,15 @@ add_executable(pico_clock_green
     src/drivers/button_state_machine.cpp
     src/drivers/buttons.cpp
     src/drivers/buzzer.cpp
+    src/drivers/light_sensor.cpp
     src/drivers/ds3231_codec.cpp
     src/drivers/ds3231.cpp
     src/services/clock_service.cpp
     src/services/sound_service.cpp
     src/services/alarm_service.cpp
+    src/services/brightness_service.cpp
+    src/services/config_codec.cpp
+    src/services/config_service.cpp
     src/ui/font.cpp
     src/ui/canvas.cpp
     src/apps/application_manager.cpp
@@ -57,6 +61,9 @@ target_link_libraries(pico_clock_green
     hardware_spi
     hardware_pwm
     hardware_i2c
+    hardware_adc
+    hardware_flash
+    pico_flash
 )
 
 pico_enable_stdio_usb(pico_clock_green 1)
