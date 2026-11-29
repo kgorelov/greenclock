@@ -10,6 +10,10 @@ void ButtonStateMachine::update(const std::array<bool, kButtonCount>& raw_presse
     }
 }
 
+void ButtonStateMachine::inject_event(const ButtonEvent& event) {
+    push_event(event.button, event.type, event.timestamp_us);
+}
+
 bool ButtonStateMachine::pop_event(ButtonEvent& out) {
     if (queue_count_ == 0) {
         return false;

@@ -26,8 +26,19 @@ void flash_write_callback(void* param) {
 }
 
 bool configs_equal(const AppConfig& a, const AppConfig& b) {
-    return a.brightness_mode == b.brightness_mode &&
-           a.manual_brightness == b.manual_brightness &&
+    return a.button_sound_enabled == b.button_sound_enabled &&
+           a.hourly_chime_enabled == b.hourly_chime_enabled &&
+           a.brightness_mode == b.brightness_mode &&
+           a.brightness_percent == b.brightness_percent &&
+           a.night_mode.enabled == b.night_mode.enabled &&
+           a.night_mode.start_hour == b.night_mode.start_hour &&
+           a.night_mode.start_minute == b.night_mode.start_minute &&
+           a.night_mode.end_hour == b.night_mode.end_hour &&
+           a.night_mode.end_minute == b.night_mode.end_minute &&
+           a.temp_unit == b.temp_unit &&
+           a.time_format == b.time_format &&
+           a.alarm_volume_percent == b.alarm_volume_percent &&
+           a.alarm_melody_index == b.alarm_melody_index &&
            a.alarm0.enabled == b.alarm0.enabled &&
            a.alarm0.hour == b.alarm0.hour &&
            a.alarm0.minute == b.alarm0.minute &&

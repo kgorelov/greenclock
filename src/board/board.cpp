@@ -51,9 +51,9 @@ void Board::init() {
     init_output_pin(kPinBuzzer, false);
 
     // Configure buttons as active-low inputs with internal pull-ups.
-    init_input_pin_pullup(kPinButtonSet);
-    init_input_pin_pullup(kPinButtonUp);
-    init_input_pin_pullup(kPinButtonDown);
+    init_input_pin_pullup(kPinButtonBack);
+    init_input_pin_pullup(kPinButtonNext);
+    init_input_pin_pullup(kPinButtonSelect);
 
 #ifdef PICO_DEFAULT_LED_PIN
     init_output_pin(PICO_DEFAULT_LED_PIN, false);
@@ -81,10 +81,10 @@ void Board::print_boot_banner() const {
     std::printf("Pico SDK: %s | Board: %s\n", PICO_SDK_VERSION_STRING, PICO_BOARD);
     std::printf("clk_sys: %lu Hz\n", static_cast<unsigned long>(sys_clk_hz));
     std::printf("Pin mapping (Waveshare Pico-Clock-Green):\n");
-    std::printf("  Buttons (active-low): SET=GP%lu UP=GP%lu DOWN=GP%lu\n",
-                static_cast<unsigned long>(kPinButtonSet),
-                static_cast<unsigned long>(kPinButtonUp),
-                static_cast<unsigned long>(kPinButtonDown));
+    std::printf("  Buttons (active-low): BACK=GP%lu NEXT=GP%lu SELECT=GP%lu\n",
+                static_cast<unsigned long>(kPinButtonBack),
+                static_cast<unsigned long>(kPinButtonNext),
+                static_cast<unsigned long>(kPinButtonSelect));
     std::printf("  Matrix: CLK=GP%lu SDI=GP%lu LE=GP%lu OE=GP%lu A0..2=GP%lu,GP%lu,GP%lu\n",
                 static_cast<unsigned long>(kPinMatrixClk),
                 static_cast<unsigned long>(kPinMatrixSdi),
@@ -105,10 +105,10 @@ void Board::print_boot_banner() const {
                 static_cast<unsigned long>(kLdrAdcChannel),
                 static_cast<unsigned long>(kPinVsysAdc),
                 static_cast<unsigned long>(kVsysAdcChannel));
-    std::printf("  Initial button levels (raw): SET=%d UP=%d DOWN=%d\n",
-                gpio_get(kPinButtonSet) ? 1 : 0,
-                gpio_get(kPinButtonUp) ? 1 : 0,
-                gpio_get(kPinButtonDown) ? 1 : 0);
+    std::printf("  Initial button levels (raw): BACK=%d NEXT=%d SELECT=%d\n",
+                gpio_get(kPinButtonBack) ? 1 : 0,
+                gpio_get(kPinButtonNext) ? 1 : 0,
+                gpio_get(kPinButtonSelect) ? 1 : 0);
     std::printf("========================================\n");
 }
 

@@ -11,6 +11,8 @@ using services::BrightnessMode;
 using services::BrightnessService;
 using services::deserialize_config;
 using services::serialize_config;
+using services::TempUnit;
+using services::TimeFormat;
 
 namespace {
 
@@ -58,10 +60,34 @@ void test_auto_brightness_smoothing_and_hysteresis() {
     assert(svc.current_level() == BrightnessService::kMaxBrightness);
 }
 
-void test_config_roundtrip_and_corruption() {
+void test_config_v2_defaults_roundtrip_and_validation() {
+    AppConfig defaults{};
+    assert(!defaults.button_sound_enabled);
+    assert(!defaults.hourly_chime_enabled);
+    assert(defaults.brightness_mode == BrightnessMode::Auto);
+    assert(defaults.brightness_percent == 50);
+    assert(!defaults.night_mode.enabled);
+    assert(defaults.night_mode.start_hour == 23);
+    assert(defaults.night_mode.end_hour == 7);
+    assert(defaults.temp_unit == TempUnit::Celsius);
+    assert(defaults.time_format == TimeFormat::Hour24);
+    assert(defaults.alarm_volume_percent == 80);
+    assert(defaults.alarm_melody_index == 0);
+
     AppConfig in{};
-    in.brightness_mode = BrightnessMode::Auto;
-    in.manual_brightness = 176;
+    in.button_sound_enabled = true;
+    in.hourly_chime_enabled = true;
+    in.brightness_mode = BrightnessMode::Manual;
+    in.brightness_percent = 70;
+    in.night_mode.enabled = true;
+    in.night_mode.start_hour = 22;
+    in.night_mode.start_minute = 30;
+    in.night_mode.end_hour = 6;
+    in.night_mode.end_minute = 45;
+    in.temp_unit = TempUnit::Fahrenheit;
+    in.time_format = TimeFormat::Hour12;
+    in.alarm_volume_percent = 90;
+    in.alarm_melody_index = 3;
     in.alarm0.enabled = true;
     in.alarm0.hour = 6;
     in.alarm0.minute = 45;
@@ -72,14 +98,38 @@ void test_config_roundtrip_and_corruption() {
 
     AppConfig out{};
     assert(deserialize_config(page.data(), page.size(), out));
+    assert(out.button_sound_enabled == in.button_sound_enabled);
+    assert(out.hourly_chime_enabled == in.hourly_chime_enabled);
     assert(out.brightness_mode == in.brightness_mode);
-    assert(out.manual_brightness == in.manual_brightness);
+    assert(out.brightness_percent == in.brightness_percent);
+    assert(out.night_mode.enabled == in.night_mode.enabled);
+    assert(out.night_mode.start_hour == in.night_mode.start_hour);
+    assert(out.night_mode.start_minute == in.night_mode.start_minute);
+    assert(out.night_mode.end_hour == in.night_mode.end_hour);
+    assert(out.night_mode.end_minute == in.night_mode.end_minute);
+    assert(out.temp_unit == in.temp_unit);
+    assert(out.time_format == in.time_format);
+    assert(out.alarm_volume_percent == in.alarm_volume_percent);
+    assert(out.alarm_melody_index == in.alarm_melody_index);
     assert(out.alarm0.enabled == in.alarm0.enabled);
     assert(out.alarm0.hour == in.alarm0.hour);
     assert(out.alarm0.minute == in.alarm0.minute);
     assert(out.alarm0.weekday_mask == in.alarm0.weekday_mask);
 
+    // Invalid brightness_percent (not a 10% step) -> must fail.
+    AppConfig bad_pct = in;
+    bad_pct.brightness_percent = 55;
+    serialize_config(bad_pct, page);
+    assert(!deserialize_config(page.data(), page.size(), out));
+
+    // Invalid melody index -> must fail.
+    AppConfig bad_melody = in;
+    bad_melody.alarm_melody_index = 4;
+    serialize_config(bad_melody, page);
+    assert(!deserialize_config(page.data(), page.size(), out));
+
     // Flip a payload byte -> CRC mismatch must fail.
+    serialize_config(in, page);
     page[8] ^= 0x01u;
     assert(!deserialize_config(page.data(), page.size(), out));
 
@@ -93,7 +143,7 @@ void test_config_roundtrip_and_corruption() {
 int main() {
     test_adc_mapping();
     test_auto_brightness_smoothing_and_hysteresis();
-    test_config_roundtrip_and_corruption();
+    test_config_v2_defaults_roundtrip_and_validation();
 
     std::printf("All brightness and config codec tests passed.\n");
     return 0;

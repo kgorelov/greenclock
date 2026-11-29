@@ -16,6 +16,7 @@ public:
 
     void begin();
     void poll(uint64_t now_us);
+    void inject_event(const ButtonEvent& event);
     bool pop_event(ButtonEvent& out);
 
 private:

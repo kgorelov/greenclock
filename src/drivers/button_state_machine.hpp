@@ -7,9 +7,9 @@
 namespace drivers {
 
 enum class Button : uint8_t {
-    Set = 0,
-    Up = 1,
-    Down = 2,
+    Back = 0,
+    Next = 1,
+    Select = 2,
 };
 
 enum class ButtonEventType : uint8_t {
@@ -34,7 +34,7 @@ struct ButtonConfig {
 
 /**
  * Hardware-independent debounce, click, long-press, and repeat state machine
- * for the three logical buttons (Set, Up, Down).
+ * for the three logical buttons (Back, Next, Select).
  */
 class ButtonStateMachine {
 public:
@@ -44,6 +44,7 @@ public:
     explicit ButtonStateMachine(ButtonConfig config = {});
 
     void update(const std::array<bool, kButtonCount>& raw_pressed, uint64_t now_us);
+    void inject_event(const ButtonEvent& event);
     bool pop_event(ButtonEvent& out);
 
 private:

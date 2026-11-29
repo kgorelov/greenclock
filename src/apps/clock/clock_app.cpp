@@ -93,13 +93,13 @@ void ClockApp::on_exit() {}
 
 void ClockApp::handle_event(const drivers::ButtonEvent& event) {
     if (state_ == State::Home) {
-        if (event.button == drivers::Button::Set && event.type == drivers::ButtonEventType::Click) {
+        if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::Click) {
             enter_set_time(event.timestamp_us);
-        } else if (event.button == drivers::Button::Set && event.type == drivers::ButtonEventType::LongPress) {
+        } else if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::LongPress) {
             enter_set_alarm(event.timestamp_us);
-        } else if (event.button == drivers::Button::Up && event.type == drivers::ButtonEventType::LongPress) {
+        } else if (event.button == drivers::Button::Next && event.type == drivers::ButtonEventType::LongPress) {
             enter_set_brightness(event.timestamp_us);
-        } else if (event.button == drivers::Button::Up && event.type == drivers::ButtonEventType::Click) {
+        } else if (event.button == drivers::Button::Next && event.type == drivers::ButtonEventType::Click) {
             if (home_view_ == HomeView::Time) {
                 home_view_ = HomeView::Date;
             } else if (home_view_ == HomeView::Date) {
@@ -109,7 +109,7 @@ void ClockApp::handle_event(const drivers::ButtonEvent& event) {
             }
             home_view_expire_us_ = event.timestamp_us + kSecondaryViewDurationUs;
             dirty_ = true;
-        } else if (event.button == drivers::Button::Down && event.type == drivers::ButtonEventType::Click) {
+        } else if (event.button == drivers::Button::Back && event.type == drivers::ButtonEventType::Click) {
             if (home_view_ != HomeView::Time) {
                 home_view_ = HomeView::Time;
                 dirty_ = true;
@@ -126,7 +126,7 @@ void ClockApp::handle_event(const drivers::ButtonEvent& event) {
         last_blink_us_ = event.timestamp_us;
     }
 
-    if (event.button == drivers::Button::Down && event.type == drivers::ButtonEventType::LongPress) {
+    if (event.button == drivers::Button::Back && event.type == drivers::ButtonEventType::LongPress) {
         if (state_ == State::SetBrightness) {
             cancel_set_brightness();
         }
@@ -137,7 +137,7 @@ void ClockApp::handle_event(const drivers::ButtonEvent& event) {
     }
 
     if (state_ == State::SetTime) {
-        if (event.button == drivers::Button::Set && event.type == drivers::ButtonEventType::LongPress) {
+        if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::LongPress) {
             commit_set_time();
             state_ = State::Home;
             home_view_ = HomeView::Time;
@@ -145,7 +145,7 @@ void ClockApp::handle_event(const drivers::ButtonEvent& event) {
             return;
         }
 
-        if (event.button == drivers::Button::Set && event.type == drivers::ButtonEventType::Click) {
+        if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::Click) {
             switch (set_field_) {
                 case SetField::Hour:
                     set_field_ = SetField::Minute;
@@ -169,11 +169,11 @@ void ClockApp::handle_event(const drivers::ButtonEvent& event) {
             return;
         }
 
-        if (event.button == drivers::Button::Up &&
+        if (event.button == drivers::Button::Next &&
             (event.type == drivers::ButtonEventType::Click || event.type == drivers::ButtonEventType::Repeat)) {
             adjust_draft_field(+1);
             dirty_ = true;
-        } else if (event.button == drivers::Button::Down &&
+        } else if (event.button == drivers::Button::Back &&
                    (event.type == drivers::ButtonEventType::Click || event.type == drivers::ButtonEventType::Repeat)) {
             adjust_draft_field(-1);
             dirty_ = true;
@@ -182,7 +182,7 @@ void ClockApp::handle_event(const drivers::ButtonEvent& event) {
     }
 
     if (state_ == State::SetAlarm) {
-        if (event.button == drivers::Button::Set && event.type == drivers::ButtonEventType::LongPress) {
+        if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::LongPress) {
             commit_set_alarm();
             state_ = State::Home;
             home_view_ = HomeView::Time;
@@ -190,7 +190,7 @@ void ClockApp::handle_event(const drivers::ButtonEvent& event) {
             return;
         }
 
-        if (event.button == drivers::Button::Set && event.type == drivers::ButtonEventType::Click) {
+        if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::Click) {
             switch (alarm_field_) {
                 case AlarmField::Enabled:
                     if (!draft_alarm_.enabled) {
@@ -217,11 +217,11 @@ void ClockApp::handle_event(const drivers::ButtonEvent& event) {
             return;
         }
 
-        if (event.button == drivers::Button::Up &&
+        if (event.button == drivers::Button::Next &&
             (event.type == drivers::ButtonEventType::Click || event.type == drivers::ButtonEventType::Repeat)) {
             adjust_alarm_field(+1);
             dirty_ = true;
-        } else if (event.button == drivers::Button::Down &&
+        } else if (event.button == drivers::Button::Back &&
                    (event.type == drivers::ButtonEventType::Click || event.type == drivers::ButtonEventType::Repeat)) {
             adjust_alarm_field(-1);
             dirty_ = true;
@@ -230,7 +230,7 @@ void ClockApp::handle_event(const drivers::ButtonEvent& event) {
     }
 
     // State::SetBrightness
-    if (event.button == drivers::Button::Set && event.type == drivers::ButtonEventType::LongPress) {
+    if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::LongPress) {
         commit_set_brightness();
         state_ = State::Home;
         home_view_ = HomeView::Time;
@@ -238,7 +238,7 @@ void ClockApp::handle_event(const drivers::ButtonEvent& event) {
         return;
     }
 
-    if (event.button == drivers::Button::Set && event.type == drivers::ButtonEventType::Click) {
+    if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::Click) {
         if (brightness_field_ == BrightnessField::Mode) {
             if (brightness_service_.mode() == services::BrightnessMode::Auto) {
                 commit_set_brightness();
@@ -256,11 +256,11 @@ void ClockApp::handle_event(const drivers::ButtonEvent& event) {
         return;
     }
 
-    if (event.button == drivers::Button::Up &&
+    if (event.button == drivers::Button::Next &&
         (event.type == drivers::ButtonEventType::Click || event.type == drivers::ButtonEventType::Repeat)) {
         adjust_brightness_field(+1);
         dirty_ = true;
-    } else if (event.button == drivers::Button::Down &&
+    } else if (event.button == drivers::Button::Back &&
                (event.type == drivers::ButtonEventType::Click || event.type == drivers::ButtonEventType::Repeat)) {
         adjust_brightness_field(-1);
         dirty_ = true;
@@ -558,7 +558,7 @@ void ClockApp::cancel_set_brightness() {
 void ClockApp::persist_current_config() {
     services::AppConfig cfg{};
     cfg.brightness_mode = brightness_service_.mode();
-    cfg.manual_brightness = brightness_service_.manual_level();
+    cfg.brightness_percent = services::level_to_brightness_percent(brightness_service_.manual_level());
     cfg.alarm0 = alarm_service_.get_alarm(0);
     config_service_.save_if_changed(cfg);
 }

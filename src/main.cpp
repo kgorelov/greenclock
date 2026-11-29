@@ -51,7 +51,7 @@ int main() {
     services::AppConfig saved_cfg{};
     const bool config_loaded = config_service.load(saved_cfg);
     brightness_service.set_mode(saved_cfg.brightness_mode);
-    brightness_service.set_manual_level(saved_cfg.manual_brightness);
+    brightness_service.set_manual_level(services::brightness_percent_to_level(saved_cfg.brightness_percent));
     alarm_service.set_alarm(0, saved_cfg.alarm0);
 
     brightness_service.process(time_us_64());
@@ -73,14 +73,14 @@ int main() {
         const bool usb_connected = board.is_usb_serial_connected();
         if (usb_connected && !was_usb_connected) {
             board.print_boot_banner();
-            std::printf("[config] loaded=%s mode=%s manual=%u alarm=%s %02u:%02u\n",
+            std::printf("[config] loaded=%s mode=%s manual=%u%% alarm=%s %02u:%02u\n",
                         config_loaded ? "flash" : "defaults",
                         saved_cfg.brightness_mode == services::BrightnessMode::Auto ? "auto" : "manual",
-                        saved_cfg.manual_brightness,
+                        saved_cfg.brightness_percent,
                         saved_cfg.alarm0.enabled ? "ON" : "OFF",
                         saved_cfg.alarm0.hour,
                         saved_cfg.alarm0.minute);
-            std::printf("[app] SET click=time, SET hold=alarm, UP click=date/temp, UP hold=brightness\n");
+            std::printf("[app] SELECT click=time, SELECT hold=alarm, NEXT click=date/temp, NEXT hold=brightness\n");
         }
         was_usb_connected = usb_connected;
 
@@ -91,7 +91,7 @@ int main() {
                 alarm_service.dismiss();
                 continue;
             }
-            if (event.type == drivers::ButtonEventType::Press) {
+            if (saved_cfg.button_sound_enabled && event.type == drivers::ButtonEventType::Press) {
                 sound_service.play_click(now_us);
             }
             app_manager.handle_event(event);

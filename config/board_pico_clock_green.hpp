@@ -10,9 +10,10 @@ namespace board {
 // -----------------------------------------------------------------------------
 
 // Buttons (digital inputs, internal pull-up enabled, active-low: 0 = pressed)
-inline constexpr uint32_t kPinButtonSet = 2;    // GP2  - K0 / SET_FUNCTION
-inline constexpr uint32_t kPinButtonDown = 15;  // GP15 - K2 / DOWN
-inline constexpr uint32_t kPinButtonUp = 17;    // GP17 - K1 / UP
+// Ordered top-to-bottom on the Waveshare Pico-Clock-Green right edge:
+inline constexpr uint32_t kPinButtonBack = 2;     // GP2  - K0 / Back / Cancel
+inline constexpr uint32_t kPinButtonNext = 17;    // GP17 - K1 / Next
+inline constexpr uint32_t kPinButtonSelect = 15;  // GP15 - K2 / Select / Save
 inline constexpr bool kButtonActiveLow = true;
 
 // 8x24 LED Matrix shift registers & 3-to-8 row multiplexer
