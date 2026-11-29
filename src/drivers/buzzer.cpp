@@ -59,10 +59,7 @@ void Buzzer::start_note(uint16_t freq_hz, uint8_t volume_percent) {
         level = 1;
     }
 
-    // Reset counter if new TOP is below current counter to avoid waiting a full 16-bit wrap.
-    if (pwm_get_counter(pwm_slice_) >= top) {
-        pwm_set_counter(pwm_slice_, 0);
-    }
+    pwm_set_counter(pwm_slice_, 0);
     pwm_set_wrap(pwm_slice_, static_cast<uint16_t>(top));
     pwm_set_chan_level(pwm_slice_, pwm_channel_, static_cast<uint16_t>(level));
     pwm_set_enabled(pwm_slice_, true);

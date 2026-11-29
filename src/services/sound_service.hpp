@@ -16,20 +16,18 @@ enum class SoundPattern : uint8_t {
 };
 
 struct NoteStep {
-    uint16_t freq_hz;       // Primary lead voice (0 = rest/silence)
-    uint16_t duration_ms;   // Total step duration in milliseconds
-    uint16_t freq2_hz = 0;  // Optional 2nd voice (bass/harmony, arpeggiated when > 0)
-    uint16_t gate_ms = 0;   // Optional active tone time (< duration_ms leaves an articulation gap)
+    uint16_t freq_hz;      // Note pitch in Hz (0 = rest/silence)
+    uint16_t duration_ms;  // Total step duration in milliseconds
+    uint16_t gate_ms = 0;  // Active tone duration (< duration_ms leaves a crisp articulation gap)
 };
 
 /**
- * Plays non-blocking 2-voice chiptune melodies and chimes using drift-free
- * monotonic deadlines, note articulation gating, and fast 2-voice arpeggiation.
+ * Plays non-blocking melodies and chimes using drift-free monotonic deadlines
+ * and per-note articulation gating for clear note separation on a piezo buzzer.
  */
 class SoundService {
 public:
     static constexpr size_t kMelodyCount = 4;
-    static constexpr uint64_t kArpeggioSliceUs = 16'000;  // ~62.5 Hz 2-voice arpeggiation
 
     explicit SoundService(drivers::IBuzzer& buzzer);
 
