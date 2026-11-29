@@ -16,17 +16,20 @@ enum class SoundPattern : uint8_t {
 };
 
 struct NoteStep {
-    uint16_t freq_hz;      // 0 = rest/silence
-    uint16_t duration_ms;
+    uint16_t freq_hz;       // Primary lead voice (0 = rest/silence)
+    uint16_t duration_ms;   // Total step duration in milliseconds
+    uint16_t freq2_hz = 0;  // Optional 2nd voice (bass/harmony, arpeggiated when > 0)
+    uint16_t gate_ms = 0;   // Optional active tone time (< duration_ms leaves an articulation gap)
 };
 
 /**
- * Plays non-blocking buzzer melodies and chimes using monotonic deadlines,
- * managing volume and priority between alarm alerts and UI feedback.
+ * Plays non-blocking 2-voice chiptune melodies and chimes using drift-free
+ * monotonic deadlines, note articulation gating, and fast 2-voice arpeggiation.
  */
 class SoundService {
 public:
     static constexpr size_t kMelodyCount = 4;
+    static constexpr uint64_t kArpeggioSliceUs = 16'000;  // ~62.5 Hz 2-voice arpeggiation
 
     explicit SoundService(drivers::IBuzzer& buzzer);
 
@@ -49,7 +52,8 @@ public:
 
 private:
     void start_sequence(SoundPattern pattern, const NoteStep* steps, size_t count, bool loop, uint64_t now_us);
-    void apply_current_step();
+    void update_voice_output(uint64_t now_us);
+    static uint16_t effective_gate_ms(const NoteStep& step);
 
     drivers::IBuzzer& buzzer_;
     uint8_t volume_percent_ = 80;
@@ -60,6 +64,7 @@ private:
     size_t step_count_ = 0;
     size_t step_index_ = 0;
     bool loop_ = false;
+    uint64_t step_start_us_ = 0;
     uint64_t next_transition_us_ = 0;
 };
 

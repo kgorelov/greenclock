@@ -27,6 +27,8 @@ void Buzzer::begin() {
     gpio_put(board::kPinBuzzer, 0);
     gpio_set_dir(board::kPinBuzzer, GPIO_OUT);
     active_ = false;
+    last_freq_hz_ = 0;
+    last_volume_percent_ = 0;
 }
 
 void Buzzer::start_note(uint16_t freq_hz, uint8_t volume_percent) {
@@ -36,6 +38,9 @@ void Buzzer::start_note(uint16_t freq_hz, uint8_t volume_percent) {
     }
     if (volume_percent > 100) {
         volume_percent = 100;
+    }
+    if (active_ && freq_hz == last_freq_hz_ && volume_percent == last_volume_percent_) {
+        return;
     }
 
     uint32_t top = (kBuzzerPwmClockHz / freq_hz);
@@ -54,19 +59,30 @@ void Buzzer::start_note(uint16_t freq_hz, uint8_t volume_percent) {
         level = 1;
     }
 
+    // Reset counter if new TOP is below current counter to avoid waiting a full 16-bit wrap.
+    if (pwm_get_counter(pwm_slice_) >= top) {
+        pwm_set_counter(pwm_slice_, 0);
+    }
     pwm_set_wrap(pwm_slice_, static_cast<uint16_t>(top));
     pwm_set_chan_level(pwm_slice_, pwm_channel_, static_cast<uint16_t>(level));
     pwm_set_enabled(pwm_slice_, true);
     gpio_set_function(board::kPinBuzzer, GPIO_FUNC_PWM);
     active_ = true;
+    last_freq_hz_ = freq_hz;
+    last_volume_percent_ = volume_percent;
 }
 
 void Buzzer::stop() {
+    if (!active_) {
+        return;
+    }
     pwm_set_chan_level(pwm_slice_, pwm_channel_, 0);
     pwm_set_enabled(pwm_slice_, false);
     gpio_set_function(board::kPinBuzzer, GPIO_FUNC_SIO);
     gpio_put(board::kPinBuzzer, 0);
     active_ = false;
+    last_freq_hz_ = 0;
+    last_volume_percent_ = 0;
 }
 
 }  // namespace drivers

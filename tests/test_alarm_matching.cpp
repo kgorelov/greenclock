@@ -124,6 +124,18 @@ void test_melodies_volume_and_hourly_chime() {
     alarms.trigger_now(4'000'000'000ULL);
     assert(alarms.is_ringing());
     assert(sound.active_pattern() == SoundPattern::Alarm);
+    const uint16_t lead_freq = buzzer.last_freq;
+    assert(lead_freq > 0);
+
+    // 2-voice arpeggiation: at slice 2 (2 * 16 ms = 32 ms into the note), voice 2 (bass/harmony) sounds.
+    sound.process(4'000'000'000ULL + 2 * SoundService::kArpeggioSliceUs);
+    assert(buzzer.active);
+    assert(buzzer.last_freq != lead_freq);
+
+    // Articulation gate: near the end of the 400 ms note (after 350 ms gate), buzzer silences briefly.
+    sound.process(4'000'000'000ULL + 370'000);
+    assert(!buzzer.active);
+
     sound.play_click(4'000'010'000ULL);
     assert(sound.active_pattern() == SoundPattern::Alarm);
 }
