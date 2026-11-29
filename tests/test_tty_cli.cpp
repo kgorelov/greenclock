@@ -16,11 +16,6 @@
 #include "services/sound_service.hpp"
 #include "services/tty_cli.hpp"
 
-// Host stubs for hardware-backed Ds3231, ConfigService, and pico/time.h
-uint64_t time_us_64() {
-    return 1'000'000;
-}
-
 namespace drivers {
 static DateTime g_mock_rtc{2026, 11, 29, 7, 14, 0, 0};
 
@@ -152,9 +147,21 @@ void test_commands_and_export_import() {
     assert(h.config.alarm_melody_index == 2);
     assert(h.config.alarm0.weekday_mask == 0x1F);
 
-    cli.execute_line("/settings brightness set 70", 300);
+    // Unified get <field> and set <field> = <value>
+    cli.execute_line("settings brightness set mode = manual level = 70", 300);
     assert(h.config.brightness_mode == services::BrightnessMode::Manual);
     assert(h.config.brightness_percent == 70);
+
+    h.io.tx.clear();
+    cli.execute_line("settings brightness get mode", 310);
+    assert(h.io.tx == "mode=manual\r\n");
+
+    cli.execute_line("settings brightness set mode = auto", 320);
+    assert(h.config.brightness_mode == services::BrightnessMode::Auto);
+
+    h.io.tx.clear();
+    cli.execute_line("settings brightness get mode", 330);
+    assert(h.io.tx == "mode=auto\r\n");
 
     cli.execute_line("/settings nightmode set enabled=on start=22:30 end=06:30", 400);
     assert(h.config.night_mode.enabled);
@@ -176,18 +183,40 @@ void test_commands_and_export_import() {
     assert(h2.config.alarm0.enabled);
     assert(h2.config.alarm0.hour == 7 && h2.config.alarm0.minute == 15);
     assert(h2.config.alarm_melody_index == 2);
+    assert(h2.config.brightness_mode == services::BrightnessMode::Auto);
     assert(h2.config.brightness_percent == 70);
     assert(h2.config.night_mode.enabled);
 }
 
-void test_buttons_interactive_and_reboot() {
+void test_directory_navigation_and_partial_commands() {
     Harness h;
     auto cli = h.make_cli();
 
-    h.io.push_input("buttons interactive\n2#q\nsystem reboot\n");
+    assert(cli.current_dir() == services::TtyCli::DirId::Root);
+
+    // Non-leaf command changes directory
+    cli.execute_line("settings", 100);
+    assert(cli.current_dir() == services::TtyCli::DirId::Settings);
+
+    cli.execute_line("bri", 110);
+    assert(cli.current_dir() == services::TtyCli::DirId::SettingsBrightness);
+
+    // Execute relative command inside /settings/brightness using partial prefixes
+    cli.execute_line("s m = m l = 90", 120);
+    assert(h.config.brightness_mode == services::BrightnessMode::Manual);
+    assert(h.config.brightness_percent == 90);
+
+    // '..' moves up to /settings; '/' moves to root
+    cli.execute_line("..", 130);
+    assert(cli.current_dir() == services::TtyCli::DirId::Settings);
+
+    cli.execute_line("/", 140);
+    assert(cli.current_dir() == services::TtyCli::DirId::Root);
+
+    // Partial command: 'but int' -> 'buttons interactive'
+    h.io.push_input("but int\n2#q\nsys reb\n");
     cli.process(1000);
 
-    // '2' -> Click Next (Press, Click, Release); '#' -> LongPress Select (Press, LongPress, Release)
     assert(h.injected_events.size() == 6);
     assert(h.injected_events[1].button == drivers::Button::Next);
     assert(h.injected_events[1].type == drivers::ButtonEventType::Click);
@@ -196,11 +225,37 @@ void test_buttons_interactive_and_reboot() {
     assert(h.io.rebooted);
 }
 
+void test_tab_autocompletion() {
+    Harness h;
+    auto cli = h.make_cli();
+
+    // 1. Empty line Tab at root shows directory contents
+    h.io.tx.clear();
+    h.io.push_input("\t");
+    cli.process(100);
+    assert(h.io.tx.find("buttons") != std::string::npos);
+    assert(h.io.tx.find("settings") != std::string::npos);
+
+    // 2. Navigate to /settings/brightness and use Tab completion on command, field, and value:
+    // "se\t" -> "settings ", "bri\t" -> "brightness ", "s\t" -> "set ", "mo\t" -> "mode ", "= \t" -> lists auto/manual, "a\t\n" -> "auto " and executes!
+    h.config.brightness_mode = services::BrightnessMode::Manual;
+    h.io.tx.clear();
+    h.io.push_input("se\tbri\ts\tmo\t= \ta\t\n");
+    cli.process(200);
+
+    // Verify that 'auto' and 'manual' value suggestions were printed on '= \t'
+    assert(h.io.tx.find("auto") != std::string::npos);
+    assert(h.io.tx.find("manual") != std::string::npos);
+    // And the completed command actually set mode to Auto!
+    assert(h.config.brightness_mode == services::BrightnessMode::Auto);
+}
+
 }  // namespace
 
 int main() {
     test_commands_and_export_import();
-    test_buttons_interactive_and_reboot();
+    test_directory_navigation_and_partial_commands();
+    test_tab_autocompletion();
 
     std::printf("All TtyCli tests passed.\n");
     return 0;
