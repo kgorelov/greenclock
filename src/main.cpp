@@ -9,6 +9,7 @@
 #include "drivers/ds3231.hpp"
 #include "drivers/light_sensor.hpp"
 #include "hardware/sync.h"
+#include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 #include "services/alarm_service.hpp"
 #include "services/brightness_service.hpp"
@@ -17,11 +18,50 @@
 #include "services/night_mode_service.hpp"
 #include "services/sound_service.hpp"
 #include "services/temp_history_service.hpp"
+#include "services/tty_cli.hpp"
 #include "ui/canvas.hpp"
+
+#ifndef FIRMWARE_NAME
+#define FIRMWARE_NAME "pico_clock_green"
+#endif
+
+#ifndef FIRMWARE_VERSION
+#define FIRMWARE_VERSION "0.1.0"
+#endif
 
 namespace {
 
 constexpr uint64_t kLedToggleIntervalUs = 500'000;
+
+class PicoTtyIo final : public services::ITtyIo {
+public:
+    int read_char() override {
+        const int ch = getchar_timeout_us(0);
+        return (ch == PICO_ERROR_TIMEOUT) ? -1 : ch;
+    }
+
+    void write_str(const char* text) override {
+        if (text != nullptr) {
+            std::fputs(text, stdout);
+            std::fflush(stdout);
+        }
+    }
+
+    void reboot() override {
+        watchdog_reboot(0, 0, 0);
+        while (true) {
+            tight_loop_contents();
+        }
+    }
+};
+
+void inject_button_cb(void* user_data, const drivers::ButtonEvent& event) {
+    static_cast<drivers::Buttons*>(user_data)->inject_event(event);
+}
+
+void ui_changed_cb(void* user_data) {
+    static_cast<apps::ClockApp*>(user_data)->mark_dirty();
+}
 
 }  // namespace
 
@@ -53,7 +93,7 @@ int main() {
     services::ConfigService config_service;
 
     services::AppConfig app_config{};
-    const bool config_loaded = config_service.load(app_config);
+    config_service.load(app_config);
     brightness_service.set_mode(app_config.brightness_mode);
     brightness_service.set_manual_level(services::brightness_percent_to_level(app_config.brightness_percent));
     sound_service.set_volume_percent(app_config.alarm_volume_percent);
@@ -86,6 +126,25 @@ int main() {
     apps::ApplicationManager app_manager;
     app_manager.start(clock_app);
 
+    PicoTtyIo tty_io;
+    services::TtyContext tty_ctx{
+        tty_io,
+        clock_service,
+        alarm_service,
+        brightness_service,
+        sound_service,
+        night_mode_service,
+        config_service,
+        app_config,
+        &inject_button_cb,
+        &buttons,
+        &ui_changed_cb,
+        &clock_app,
+        FIRMWARE_NAME,
+        FIRMWARE_VERSION,
+    };
+    services::TtyCli tty_cli(tty_ctx);
+
     bool led_on = false;
     bool was_usb_connected = false;
     uint64_t last_led_toggle_us = time_us_64();
@@ -96,16 +155,13 @@ int main() {
         const bool usb_connected = board.is_usb_serial_connected();
         if (usb_connected && !was_usb_connected) {
             board.print_boot_banner();
-            std::printf("[config] loaded=%s mode=%s manual=%u%% alarm=%s %02u:%02u (%s)\n",
-                        config_loaded ? "flash" : "defaults",
-                        app_config.brightness_mode == services::BrightnessMode::Auto ? "auto" : "manual",
-                        app_config.brightness_percent,
-                        app_config.alarm0.enabled ? "ON" : "OFF",
-                        app_config.alarm0.hour,
-                        app_config.alarm0.minute,
-                        services::SoundService::melody_name(app_config.alarm_melody_index));
+            tty_cli.print_prompt();
         }
         was_usb_connected = usb_connected;
+
+        if (usb_connected) {
+            tty_cli.process(now_us);
+        }
 
         buttons.poll(now_us);
         drivers::ButtonEvent event{};

@@ -1,7 +1,5 @@
 #include "services/clock_service.hpp"
 
-#include "pico/time.h"
-
 namespace services {
 
 ClockService::ClockService(drivers::Ds3231& rtc) : rtc_(rtc) {}
@@ -38,7 +36,6 @@ bool ClockService::set_time(const drivers::DateTime& value) {
     cached_time_ = value;
     valid_ = true;
     fault_ = false;
-    last_sync_us_ = time_us_64();
     return true;
 }
 

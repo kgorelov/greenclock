@@ -36,6 +36,7 @@ add_executable(pico_clock_green
     src/services/temp_history_service.cpp
     src/services/config_codec.cpp
     src/services/config_service.cpp
+    src/services/tty_cli.cpp
     src/ui/font.cpp
     src/ui/canvas.cpp
     src/apps/application_manager.cpp
@@ -65,6 +66,7 @@ target_link_libraries(pico_clock_green
     hardware_i2c
     hardware_adc
     hardware_flash
+    hardware_watchdog
     pico_flash
 )
 
