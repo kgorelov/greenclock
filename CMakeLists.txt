@@ -22,6 +22,8 @@ add_executable(pico_clock_green
     src/main.cpp
     src/board/board.cpp
     src/drivers/display_matrix.cpp
+    src/drivers/button_state_machine.cpp
+    src/drivers/buttons.cpp
 )
 
 target_include_directories(pico_clock_green PRIVATE
