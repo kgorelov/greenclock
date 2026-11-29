@@ -1,0 +1,49 @@
+cmake_minimum_required(VERSION 3.13)
+
+set(PICO_BOARD pico CACHE STRING "Board type")
+set(PICO_PLATFORM rp2040 CACHE STRING "Target platform")
+
+include(cmake/pico_sdk_import.cmake)
+
+project(pico_clock_green
+    VERSION 0.1.0
+    DESCRIPTION "Waveshare Pico-Clock-Green firmware"
+    LANGUAGES C CXX ASM
+)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+pico_sdk_init()
+
+add_executable(pico_clock_green
+    src/main.cpp
+    src/board/board.cpp
+)
+
+target_include_directories(pico_clock_green PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}/config
+    ${CMAKE_CURRENT_LIST_DIR}/src
+)
+
+target_compile_definitions(pico_clock_green PRIVATE
+    FIRMWARE_NAME="pico_clock_green"
+    FIRMWARE_VERSION="${PROJECT_VERSION}"
+)
+
+target_compile_options(pico_clock_green PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
+)
+
+target_link_libraries(pico_clock_green
+    pico_stdlib
+)
+
+pico_enable_stdio_usb(pico_clock_green 1)
+pico_enable_stdio_uart(pico_clock_green 0)
+
+pico_add_extra_outputs(pico_clock_green)

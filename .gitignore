@@ -1,0 +1,10 @@
+# Build artifacts
+build/
+cmake-build-*/
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
