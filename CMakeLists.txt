@@ -21,6 +21,7 @@ pico_sdk_init()
 add_executable(pico_clock_green
     src/main.cpp
     src/board/board.cpp
+    src/drivers/display_matrix.cpp
 )
 
 target_include_directories(pico_clock_green PRIVATE
@@ -41,6 +42,8 @@ target_compile_options(pico_clock_green PRIVATE
 
 target_link_libraries(pico_clock_green
     pico_stdlib
+    hardware_spi
+    hardware_pwm
 )
 
 pico_enable_stdio_usb(pico_clock_green 1)
