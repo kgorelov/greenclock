@@ -26,6 +26,11 @@ add_executable(pico_clock_green
     src/drivers/buttons.cpp
     src/drivers/ds3231_codec.cpp
     src/drivers/ds3231.cpp
+    src/services/clock_service.cpp
+    src/ui/font.cpp
+    src/ui/canvas.cpp
+    src/apps/application_manager.cpp
+    src/apps/clock/clock_app.cpp
 )
 
 target_include_directories(pico_clock_green PRIVATE
