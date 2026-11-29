@@ -24,9 +24,12 @@ add_executable(pico_clock_green
     src/drivers/display_matrix.cpp
     src/drivers/button_state_machine.cpp
     src/drivers/buttons.cpp
+    src/drivers/buzzer.cpp
     src/drivers/ds3231_codec.cpp
     src/drivers/ds3231.cpp
     src/services/clock_service.cpp
+    src/services/sound_service.cpp
+    src/services/alarm_service.cpp
     src/ui/font.cpp
     src/ui/canvas.cpp
     src/apps/application_manager.cpp
