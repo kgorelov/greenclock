@@ -53,92 +53,188 @@ The first version should be small, deterministic and easy to debug.
 Pico-Clock-Green contains:
 
 -   RP2040-based Raspberry Pi Pico.
--   Monochrome 8 × 24 LED matrix.
+-   Monochrome 8 × 24 LED matrix (divided into dedicated status indicator
+    areas and a 7 × 22 character canvas).
 -   LED matrix driver circuitry based on two 16-bit serial shift
-    registers and a 3-to-8 row multiplexer.
+    registers (SM5166P / SM16106SC or equivalent, 24 active column outputs
+    plus 8 unused/padding outputs) and a 3-to-8 row multiplexer.
 -   DS3231 RTC with coin-cell backup and integrated temperature sensor.
--   Three buttons: SET/FUNCTION, UP and DOWN.
--   Piezo buzzer.
--   LDR ambient-light sensor.
+-   Three active-low buttons with internal pull-ups: SET/FUNCTION, UP and
+    DOWN.
+-   Active DC piezo buzzer (driven by simple GPIO high/low level).
+-   LDR ambient-light sensor (on ADC0 / GP26) and power-supply voltage
+    sense (on ADC3 / GP29).
 
 The LED matrix is not a conventional framebuffer display. It is
-multiplexed: 24 column bits are shifted into the driver, and one of
-eight rows is selected. The physical driver path accepts 32 shifted bits
-per row, with eight padding bits.
+multiplexed: 24 column bits are shifted into the driver (inside a 32-bit
+transfer), and one of eight rows is selected via the 3-to-8 decoder (`A0`,
+`A1`, `A2`).
 
 ### 2.1 Board pin mapping
 
-The following mapping is documented by the Bridle Waveshare Pico Clock
-Green board description. Treat it as the initial board configuration,
-not as a substitute for checking the schematic and the actual assembled
-board revision.
+The following mapping is validated against the Waveshare Pico-Clock-Green
+reference firmware (`define.h` and `Pico-Clock-Green.c`):
 
   ------------------------------------------------------------------------
   Function                               RP2040 GPIO Notes
   --------------------- ---------------------------- ---------------------
-  Button DOWN / K2                               GP2 Digital input
+  Button SET / FUNCTION (K0)                     GP2 Digital input,
+                                                     internal pull-up,
+                                                     active-low (`0` =
+                                                     pressed). (Note:
+                                                     swapped vs. Bridle
+                                                     docs!)
 
-  RTC interrupt                                  GP3 Described as not
-                                                     connected by default
-                                                     on the shield
+  RTC SQW / interrupt                            GP3 Digital input
+                                                     (`SQW`). Optional;
+                                                     requires 0R resistor
+                                                     on board if used.
 
-  RTC SDA                                        GP6 I2C1
+  RTC SDA                                        GP6 I2C1 SDA (100 kHz,
+                                                     internal pull-up
+                                                     enabled)
 
-  RTC SCL                                        GP7 I2C1
+  RTC SCL                                        GP7 I2C1 SCL (100 kHz,
+                                                     internal pull-up
+                                                     enabled)
 
-  Matrix shift clock                            GP10 SPI1 SCK
+  Matrix shift clock (`CLK`)                    GP10 SPI1 SCK (or GPIO /
+                                                     PIO output)
 
-  Matrix serial data                            GP11 SPI1 TX
+  Matrix serial data (`SDI`)                    GP11 SPI1 TX (or GPIO /
+                                                     PIO output)
 
-  Matrix latch                                  GP12 SPI1 CSN repurposed
-                                                     as GPIO
+  Matrix latch (`LE`)                           GP12 GPIO output; pulse
+                                                     high then low
+                                                     (`LE_HIGH; LE_LOW;`)
+                                                     to latch shifted row
 
-  Matrix output enable                          GP13 GPIO; polarity must
-                                                     be confirmed
+  Matrix output enable (`OE`)                   GP13 GPIO / PWM6_B output;
+                                                     **active-low** (`0` =
+                                                     LEDs ON / enabled,
+                                                     `1` = LEDs OFF /
+                                                     blanked)
 
-  Buzzer                                        GP14 PWM-capable
+  Buzzer (`BUZZ`)                               GP14 GPIO output (or
+                                                     PWM7_A); active-high
+                                                     (`1` = sound ON, `0`
+                                                     = OFF). Reference
+                                                     uses DC level, indicating
+                                                     an active buzzer.
 
-  Button SET / K0                               GP15 Digital input
+  Button DOWN (K2)                              GP15 Digital input,
+                                                     internal pull-up,
+                                                     active-low (`0` =
+                                                     pressed). (Note:
+                                                     swapped vs. Bridle
+                                                     docs!)
 
-  Matrix row address A0                         GP16 GPIO
+  Matrix row address `A0`                       GP16 GPIO output (row bit
+                                                     0)
 
-  Button UP / K1                                GP17 Digital input
+  Button UP (K1)                                GP17 Digital input,
+                                                     internal pull-up,
+                                                     active-low (`0` =
+                                                     pressed)
 
-  Matrix row address A1                         GP18 GPIO
+  Matrix row address `A1`                       GP18 GPIO output (row bit
+                                                     1)
 
-  Matrix row address A2                         GP22 GPIO
+  Matrix row address `A2`                       GP22 GPIO output (row bit
+                                                     2)
 
-  LDR analogue input                            GP26 ADC0
+  LDR analogue input (`ADC_Light`)              GP26 ADC0 (`adc_select_input(0)`).
+                                                     Note: higher ADC value
+                                                     (> 2800) corresponds
+                                                     to darker ambient
+                                                     light.
+
+  Supply voltage sense (`ADC_VCC`)              GP29 ADC3 (`adc_select_input(3)`).
+                                                     Measures `VSYS / 3`
+                                                     (`voltage = 3 * raw * 3.3f / 4096`).
   ------------------------------------------------------------------------
 
-**Important:** verify the pin mapping, button active level, display OE
-polarity, latch timing and row order against the exact Waveshare
-schematic before relying on these values. Keep all pin assignments in
-one board-specific header/configuration file.
+**Important:** keep all pin assignments in one board-specific
+header/configuration file (`board_pico_clock_green.hpp`). Note that the
+reference firmware configures `GP2` as `SET_FUNCTION` and `GP15` as `DOWN`,
+which is the reverse of some third-party documentation (such as Bridle).
 
-### 2.2 Display implementation implications
+### 2.2 Matrix layout, shift protocol and special indicator LEDs
+
+Inspection of the Waveshare reference code (`define.h` and
+`Pico-Clock-Green.c`) reveals several essential physical layout details:
+
+1.  **Dedicated indicator pixels vs. main character canvas:**
+    The 24 × 8 matrix is not a uniform undifferentiated grid on the front
+    panel; the physical overlay dedicates the leftmost 2 columns
+    (`x = 0..1`) and the top row (`y = 0`) to labeled status indicators and
+    weekday markers:
+    -   **Columns `x = 0..1` (`disp_offset = 2`):** Dedicated to left-side
+        status icons across rows `y = 0..7`:
+        -   `y = 0`, `x = 0..1`: Move / Scroll indicator (`dis_move_open`)
+        -   `y = 1`, `x = 0..1`: Alarm enabled (`dis_Alarm_en`)
+        -   `y = 2`, `x = 0..1`: CountDown indicator (`dis_CountDown`)
+        -   `y = 3`, `x = 0`: `°F` flag (`dis_F_flag`), `x = 1`: `°C` flag
+            (`dis_C_flag`)
+        -   `y = 4`, `x = 0`: `AM` flag (`dis_AM`), `x = 1`: `PM` flag
+            (`dis_PM`)
+        -   `y = 5`, `x = 0..1`: CountUp indicator (`dis_CountUp`)
+        -   `y = 6`, `x = 0..1`: Hourly chime (`dis_hourly_chime`)
+        -   `y = 7`, `x = 0..1`: Auto-brightness (`dis_Auto_light`)
+    -   **Row `y = 0` (`x = 2..23`):** Dedicated to top-row weekday
+        indicators (pairs of horizontal pixels under printed Mon--Sun
+        labels) and backlight indicators:
+        -   Mon: `x = 3, 4`
+        -   Tue: `x = 6, 7`
+        -   Wed: `x = 9, 10`
+        -   Thu: `x = 12, 13`
+        -   Fri: `x = 15, 16`
+        -   Sat: `x = 18, 19`
+        -   Sun: `x = 21, 22`
+        -   Backlight / auxiliary markers: `x = 2, 5` (`back_light_on`)
+    -   **Main character canvas (`x = 2..23`, `y = 1..7`):** A **22 × 7**
+        dot-matrix region used for rendering digits and text (e.g., four
+        4 × 7 digits and a 2 × 7 colon at `x` offsets `0, 5, 10, 13, 18`
+        plus `disp_offset = 2`).
+
+2.  **32-bit shift register bit ordering:**
+    For each row `y` (`0..7`), the reference firmware shifts 4 bytes (32
+    bits): `disp_buf[0 + y]`, `disp_buf[8 + y]`, `disp_buf[16 + y]`, and
+    `disp_buf[24 + y]`. Each byte is shifted **LSB-first** (bit 0 first,
+    bit 7 last).
+    -   The first 3 bytes (24 bits) correspond to columns `x = 0..23`.
+    -   The 4th byte (`disp_buf[24 + y]`) is shifted last and pushes the
+        first 24 bits into their final positions in the shift register chain
+        (or serves as 8 trailing padding bits, depending on which end of the
+        two 16-bit shift registers is wired to the 24 columns).
+    -   **Crucial Pico SDK SPI caveat:** The RP2040's PL022 hardware SPI
+        peripheral (`hardware_spi`) **only supports `SPI_MSB_FIRST`** in
+        hardware (`spi_set_format()` asserts `order == SPI_MSB_FIRST`). If
+        `SPI1` is used to shift row data, each byte (or 32-bit word) must be
+        bit-reversed in software before transmission. Alternatively, fast
+        SIO GPIO bit-banging (~1--2 µs for 32 bits at 125 MHz) or a tiny PIO
+        state machine can shift LSB-first directly.
+
+### 2.3 Display implementation implications
 
 The display driver should own the matrix scan mechanism. No application
 or UI component should manipulate GPIOs or matrix shift registers
 directly.
 
-Use SPI1 to shift the row data where practical, with GPIO control for
-latch, row address and output enable. A hardware timer or PIO-assisted
-mechanism may be used if measurements show that a software-driven scan
-is not sufficiently stable.
+For the first prototype, a hardware timer-driven scan (e.g., `add_repeating_timer_ms(-1, ...)` for 1 kHz row rate / 125 Hz frame rate) is a solid starting point:
 
-For the first prototype, a timer-driven scan is a reasonable starting
-point:
+1.  Disable output (`OE = 1`, blanking the display to prevent ghosting).
+2.  Shift the next row's 32-bit pattern (24 column bits + 8 padding bits,
+    accounting for LSB-first bit order).
+3.  Pulse the latch (`LE = 1` then `LE = 0`).
+4.  Set the row address (`A0 = row & 1`, `A1 = (row >> 1) & 1`,
+    `A2 = (row >> 2) & 1`).
+5.  Enable output (`OE = 0`) or apply PWM duty cycle on `OE` (GP13 is
+    `PWM6_B`) for smooth hardware-assisted brightness control without
+    needing a high-frequency secondary timer ISR.
+6.  Advance to the next row (`0..7`).
 
-1.  Disable output (blank the display).
-2.  Shift the next row's 32-bit pattern.
-3.  Pulse the latch.
-4.  Set the row address.
-5.  Enable output for the row's dwell interval.
-6.  Advance to the next row.
-
-Confirm the exact safe ordering and signal polarity from the
-schematic/datasheets. Keep the scan routine short and bounded.
+Keep the scan routine short and bounded.
 
 ------------------------------------------------------------------------
 
@@ -325,7 +421,7 @@ public:
 
 class IBuzzer {
 public:
-    virtual void start_tone(uint16_t frequency_hz) = 0;
+    virtual void start() = 0; // Active DC buzzer (optional frequency_hz parameter if PWM is used)
     virtual void stop() = 0;
     virtual ~IBuzzer() = default;
 };
@@ -361,11 +457,19 @@ technique.
 Responsibilities:
 
 -   Own the 8 × 24 logical framebuffer.
--   Map logical pixels to physical row/column bits.
--   Apply the physical 32-bit shift format and padding.
--   Scan all eight rows continuously.
--   Control brightness through output-enable timing or the documented
-    hardware mechanism.
+-   Map logical pixels to physical row/column bits (`x = 0..23` maps to
+    bit `x % 8` of byte `x / 8` in each row).
+-   Apply the physical 32-bit shift format (3 column bytes + 1 padding
+    byte shifted LSB-first). Note that if RP2040 `hardware_spi` (`spi1`) is
+    used, each byte must be bit-reversed in software because the PL022 SPI
+    peripheral only supports `SPI_MSB_FIRST`; alternatively, use fast GPIO
+    bit-banging or PIO for native LSB-first shifting.
+-   Scan all eight rows continuously via a repeating hardware timer (e.g.,
+    1 ms per row / 125 Hz refresh rate).
+-   Control brightness cleanly via hardware PWM on the active-low `OE` pin
+    (GP13 = `PWM6_B`) during the row dwell period (disabling output while
+    shifting/latching/switching row address to prevent ghosting), avoiding
+    the reference firmware's buggy `150 us` nested repeating timer.
 -   Expose a simple pixel or framebuffer API to the renderer.
 
 Suggested internal representation:
@@ -377,40 +481,52 @@ static constexpr int kDisplayHeight = 8;
 using Framebuffer = std::array<uint32_t, kDisplayHeight>;
 ```
 
-Use only the 24 relevant bits in each row in the logical framebuffer.
-Convert to the 32-bit hardware shift word in the low-level driver.
-Document bit order and physical pixel orientation.
+Use only the 24 relevant bits in each row in the logical framebuffer
+(bit `x` corresponds to column `x`). Convert to the 32-bit hardware shift
+word in the low-level driver.
 
-Separate: - `DisplayDriver`: hardware scan and framebuffer. -
-`DisplayRenderer`: fonts, glyphs, text, numbers and layout.
+Separate: - `DisplayDriver`: hardware scan and 24 × 8 framebuffer. -
+`DisplayRenderer` / `Canvas`: fonts, glyphs, text, numbers, layout within
+the 22 × 7 text viewport (`x = 2..23, y = 1..7`), and semantic helpers for
+the top-row weekday indicators (`y = 0`) and left-column status flags
+(`x = 0..1`).
 
 The driver should never know what a clock digit or alarm icon means.
 
 ### 5.2 RTC driver
 
-Implement a DS3231 driver over I2C1.
+Implement a DS3231 driver over I2C1 (`i2c1` at 100 kHz, I2C address `0x68`,
+GP6 = SDA, GP7 = SCL with pull-ups enabled).
 
 Responsibilities:
 
--   Read and write calendar registers.
+-   Read and write calendar registers (`0x00..0x06`) using bounded timeouts
+    (e.g., `i2c_write_timeout_us` / `i2c_read_timeout_us` rather than
+    indefinite `i2c_write_blocking` / `i2c_read_blocking` so a bus fault
+    cannot hang the main loop).
 -   Convert and validate BCD values.
--   Handle 12/24-hour register format correctly.
--   Read temperature.
--   Report I2C and invalid-register errors.
--   Optionally expose alarm registers later.
+-   Handle 12/24-hour register format (`bit 6` of register `0x02`) and
+    weekday convention (`1..7`, where the reference firmware maps `1 = Monday`
+    through `7 = Sunday`) consistently.
+-   Read temperature from registers `0x11` (signed integer °C) and `0x12`
+    (upper 2 bits = fractional `0.25 °C` steps). Do not force the `CONV` bit
+    (`0x20` in `0x0E`) on every temperature read as the reference code does.
+-   Report I2C and invalid-register errors (including checking the OSF
+    Oscillator Stop Flag in status register `0x0F`).
+-   Optionally expose alarm registers (`0x07..0x0D`) later.
 
 The first prototype can implement software alarm evaluation by reading
 the RTC time periodically. The DS3231's hardware alarm and interrupt
-output can be added later; the board documentation indicates that the
-interrupt route may require a hardware link/resistor configuration and
-is not connected by default.
+output (`SQW` on GP3) can be added later if needed.
 
 Do not silently treat an I2C failure as a valid time. Preserve the last
 known good time and expose an RTC fault status to the system/UI.
 
 ### 5.3 Button driver
 
-Represent buttons as logical controls:
+Represent buttons as logical controls (`SET_FUNCTION` = GP2, `UP` = GP17,
+`DOWN` = GP15; all configured as inputs with internal pull-ups enabled,
+active-low `gpio_get(pin) == 0` when pressed):
 
 ``` cpp
 enum class Button {
@@ -436,10 +552,12 @@ struct ButtonEvent {
 
 Implement:
 
--   Stable-state debounce.
+-   Stable-state debounce (e.g., 20--50 ms).
 -   Press and release detection.
 -   Click generation on release if no long press occurred.
--   Long-press generation after a configurable threshold.
+-   Long-press generation immediately upon holding past a configurable
+    threshold (e.g., 500--800 ms, rather than waiting for button release as
+    the reference firmware does).
 -   Optional key repeat for adjustment screens.
 
 Do not hard-code application actions into the driver. The driver reports
@@ -451,24 +569,34 @@ them configuration constants, not scattered literals.
 
 ### 5.4 Buzzer driver
 
-Expose non-blocking tone control. Do not implement alarm sound with
+The Waveshare reference firmware drives `BUZZ` (GP14) as a simple DC GPIO
+output (`gpio_put(BUZZ, 1)` to sound, `gpio_put(BUZZ, 0)` to stop), which
+indicates an onboard **active piezo buzzer** with an internal oscillator.
+
+Expose non-blocking sound control. Do not implement alarm sound with
 blocking delays.
 
 A simple first API can be:
 
 ``` cpp
-void start_tone(uint16_t frequency_hz);
+void start(); // Or start_tone(uint16_t frequency_hz) if PWM modulation on GP14 (PWM7_A) is used
 void stop();
 ```
 
-A later `SoundService` can play patterns by scheduling tone changes
-against monotonic time.
+A `SoundService` can play beep/alarm patterns by scheduling on/off
+transitions against monotonic time.
 
-### 5.5 Light sensor
+### 5.5 Light and supply voltage sensors
 
-Read the LDR through ADC. Return raw readings initially. Add calibration
-and a mapping from ADC values to brightness levels in the brightness
-service, not in the ADC driver.
+Read the LDR on GP26 (`ADC0`, `adc_select_input(0)`) through the RP2040 ADC.
+Note that on this board, higher raw 12-bit ADC readings correspond to darker
+ambient conditions (the reference firmware dims the display when
+`adc_light > 2800`). Return raw readings from the driver; keep calibration,
+thresholds and hysteresis in the brightness service.
+
+Optionally, also expose the supply voltage channel on GP29 (`ADC3`,
+`adc_select_input(3)`), which measures `VSYS / 3`
+(`voltage = raw * 3.0f * 3.3f / 4096.0f`).
 
 ------------------------------------------------------------------------
 
@@ -583,24 +711,52 @@ desktop-style GUI toolkit.
 
 Use a lightweight renderer with:
 
--   A 24 × 8 logical coordinate system.
--   A small bitmap font.
+-   A 24 × 8 full logical coordinate system, plus awareness of the board's
+    physical layout:
+    -   Left status indicator columns (`x = 0..1`, `y = 0..7`): semantic
+        flags for Move/Scroll, Alarm, CountDown, °F/°C, AM/PM, CountUp,
+        Hourly Chime and Auto-light.
+    -   Top weekday indicator row (`x = 2..23`, `y = 0`): pairs of LEDs for
+        Monday through Sunday (plus auxiliary markers at `x = 2, 5`).
+    -   Main character viewport (`x = 2..23`, `y = 1..7`): a 22 × 7 area
+        where 4 × 7 (or 5 × 7) characters and digits are drawn with an
+        implicit or explicit `x_offset = 2`, `y_offset = 1`.
+-   A small bitmap font (4 × 7 digits/letters and 2 × 7 punctuation such as
+    `:` and `-`, matching the 22 × 7 main character area where `HH:MM` fits
+    at `x` offsets `0, 5, 10, 13, 18` relative to `x_offset = 2`).
 -   Glyph and text drawing.
 -   Numeric formatting helpers.
--   A few reusable primitives (pixel, horizontal/vertical line, icon).
+-   Semantic helper methods for setting status indicators and weekday markers
+    without scattering raw bit-masking across applications.
 -   Optional clipping.
 -   A dirty flag or frame comparison to avoid unnecessary updates.
 
 Suggested interface:
 
 ``` cpp
+enum class StatusIndicator {
+    Move,
+    Alarm,
+    CountDown,
+    Fahrenheit,
+    Celsius,
+    Am,
+    Pm,
+    CountUp,
+    HourlyChime,
+    AutoLight
+};
+
 class Canvas {
 public:
     void clear();
+    void clear_text_area(); // Clears x=2..23, y=1..7 while preserving indicators
     void pixel(int x, int y, bool on);
-    void text(int x, int y, const char* value);
+    void text(int x, int y, const char* value); // Relative to 22x7 text area or absolute
     void glyph(int x, int y, char c);
     void number(int x, int y, int value, unsigned width);
+    void set_indicator(StatusIndicator indicator, bool on);
+    void set_weekday(int weekday_1_to_7, bool on);
 };
 ```
 
@@ -808,15 +964,19 @@ over USB serial.
 
 ### Milestone 1 --- Display hardware
 
--   Implement SPI1 setup.
--   Implement latch, OE and row-address control.
--   Implement a low-level row scan.
--   Display a static test pattern.
--   Verify orientation, bit order, row order and brightness control.
+-   Implement column shift mechanism (either fast GPIO/PIO LSB-first shift
+    or `SPI1` with byte bit-reversal).
+-   Implement latch (`LE`), active-low `OE` (with PWM on GP13 / `PWM6_B`
+    for brightness) and row-address (`A0`, `A1`, `A2`) control.
+-   Implement a low-level row scan driven by a repeating hardware timer.
+-   Display a static test pattern verifying the 22 × 7 character canvas,
+    top weekday bar (`y = 0`) and left status indicators (`x = 0..1`).
+-   Verify orientation, LSB-first bit order, row order and PWM brightness
+    control.
 -   Add a logical 24 × 8 framebuffer.
 
 **Acceptance:** stable, correctly oriented patterns and text can be
-displayed without visible flicker.
+displayed without visible flicker or ghosting.
 
 ### Milestone 2 --- Input
 
