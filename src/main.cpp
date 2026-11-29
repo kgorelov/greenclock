@@ -6,6 +6,7 @@
 #include "drivers/buttons.hpp"
 #include "drivers/display_matrix.hpp"
 #include "drivers/ds3231.hpp"
+#include "hardware/sync.h"
 #include "pico/stdlib.h"
 #include "services/clock_service.hpp"
 #include "ui/canvas.hpp"
@@ -67,7 +68,8 @@ int main() {
             board.set_status_led(led_on);
         }
 
-        tight_loop_contents();
+        // Sleep until the next hardware interrupt (e.g. 1 ms display scan timer).
+        __wfi();
     }
 
     return 0;
