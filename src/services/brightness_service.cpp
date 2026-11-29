@@ -47,7 +47,16 @@ uint8_t BrightnessService::map_adc_to_brightness(uint16_t raw_adc) {
     return static_cast<uint8_t>(kMaxBrightness - scaled);
 }
 
-void BrightnessService::process(uint64_t now_us) {
+void BrightnessService::process(uint64_t now_us, NightBrightnessState night_state) {
+    if (night_state == NightBrightnessState::Blanked) {
+        current_level_ = 0;
+        return;
+    }
+    if (night_state == NightBrightnessState::WakeDim10) {
+        current_level_ = 26;  // ~10% brightness
+        return;
+    }
+
     if (mode_ == BrightnessMode::Manual) {
         current_level_ = manual_level_;
         return;

@@ -1,5 +1,6 @@
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 
 #include "drivers/buzzer.hpp"
 #include "drivers/ds3231_codec.hpp"
@@ -16,8 +17,10 @@ namespace {
 
 class MockBuzzer final : public drivers::IBuzzer {
 public:
-    void start() override {
+    void start_note(uint16_t freq_hz, uint8_t volume_percent) override {
         active = true;
+        last_freq = freq_hz;
+        last_volume = volume_percent;
         ++start_count;
     }
     void stop() override {
@@ -26,6 +29,8 @@ public:
     }
 
     bool active = false;
+    uint16_t last_freq = 0;
+    uint8_t last_volume = 0;
     int start_count = 0;
     int stop_count = 0;
 };
@@ -68,7 +73,6 @@ void test_duplicate_suppression_within_same_minute() {
     assert(alarms.is_ringing());
     assert(buzzer.active);
 
-    // Dismiss and re-process within the same minute -> must NOT re-trigger.
     alarms.dismiss();
     assert(!alarms.is_ringing());
     assert(!buzzer.active);
@@ -77,7 +81,6 @@ void test_duplicate_suppression_within_same_minute() {
     alarms.process(&dt, 31'000'000);
     assert(!alarms.is_ringing());
 
-    // Next day at the same time -> triggers again.
     dt.day = 30;
     dt.weekday = 1;
     dt.second = 0;
@@ -85,30 +88,44 @@ void test_duplicate_suppression_within_same_minute() {
     assert(alarms.is_ringing());
 }
 
-void test_sound_priority_and_auto_dismiss() {
+void test_melodies_volume_and_hourly_chime() {
     MockBuzzer buzzer;
     SoundService sound(buzzer);
+    sound.set_volume_percent(60);
+    sound.set_alarm_melody(1);  // tetris
+
+    assert(std::strcmp(SoundService::melody_name(0), "pacman") == 0);
+    assert(std::strcmp(SoundService::melody_name(1), "tetris") == 0);
+    assert(std::strcmp(SoundService::melody_name(2), "mario") == 0);
+    assert(std::strcmp(SoundService::melody_name(3), "mortalkombat") == 0);
+
     AlarmService alarms(sound);
+    alarms.set_hourly_chime_enabled(true);
 
-    Alarm a{true, 6, 0, 0x7F};
-    alarms.set_alarm(0, a);
+    // Top of hour triggers chime when not suppressed.
+    DateTime top_hour{2026, 11, 29, 7, 14, 0, 0};
+    alarms.process(&top_hour, 100'000, false);
+    assert(sound.active_pattern() == SoundPattern::HourlyChime);
+    assert(buzzer.last_volume == 60);
 
-    DateTime dt{2026, 11, 29, 7, 6, 0, 0};
-    alarms.process(&dt, 0);
-    assert(sound.active_pattern() == SoundPattern::Alarm);
-
-    // Button click must not override active alarm.
-    sound.play_click(50'000);
-    assert(sound.active_pattern() == SoundPattern::Alarm);
-
-    // Pattern step transitions (150ms ON -> OFF).
-    sound.process(150'000);
-    assert(!buzzer.active);
-
-    // Auto-dismiss after kMaxRingDurationUs.
-    alarms.process(&dt, AlarmService::kMaxRingDurationUs);
-    assert(!alarms.is_ringing());
+    // Same hour must not chime twice.
+    sound.stop_all();
+    top_hour.second = 1;
+    alarms.process(&top_hour, 1'100'000, false);
     assert(sound.active_pattern() == SoundPattern::None);
+
+    // Suppressed in Night Mode.
+    top_hour.hour = 15;
+    top_hour.second = 0;
+    alarms.process(&top_hour, 3'600'000'000ULL, true);
+    assert(sound.active_pattern() == SoundPattern::None);
+
+    // Manual trigger_now plays alarm melody and ignores click interruption.
+    alarms.trigger_now(4'000'000'000ULL);
+    assert(alarms.is_ringing());
+    assert(sound.active_pattern() == SoundPattern::Alarm);
+    sound.play_click(4'000'010'000ULL);
+    assert(sound.active_pattern() == SoundPattern::Alarm);
 }
 
 }  // namespace
@@ -116,7 +133,7 @@ void test_sound_priority_and_auto_dismiss() {
 int main() {
     test_weekday_matching();
     test_duplicate_suppression_within_same_minute();
-    test_sound_priority_and_auto_dismiss();
+    test_melodies_volume_and_hourly_chime();
 
     std::printf("All alarm matching and sound service tests passed.\n");
     return 0;

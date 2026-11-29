@@ -14,7 +14,9 @@
 #include "services/brightness_service.hpp"
 #include "services/clock_service.hpp"
 #include "services/config_service.hpp"
+#include "services/night_mode_service.hpp"
 #include "services/sound_service.hpp"
+#include "services/temp_history_service.hpp"
 #include "ui/canvas.hpp"
 
 namespace {
@@ -46,15 +48,29 @@ int main() {
     services::SoundService sound_service(buzzer);
     services::AlarmService alarm_service(sound_service);
     services::BrightnessService brightness_service(light_sensor);
+    services::NightModeService night_mode_service;
+    services::TempHistoryService temp_history_service;
     services::ConfigService config_service;
 
     services::AppConfig saved_cfg{};
     const bool config_loaded = config_service.load(saved_cfg);
     brightness_service.set_mode(saved_cfg.brightness_mode);
     brightness_service.set_manual_level(services::brightness_percent_to_level(saved_cfg.brightness_percent));
+    sound_service.set_volume_percent(saved_cfg.alarm_volume_percent);
+    sound_service.set_alarm_melody(saved_cfg.alarm_melody_index);
+    alarm_service.set_hourly_chime_enabled(saved_cfg.hourly_chime_enabled);
     alarm_service.set_alarm(0, saved_cfg.alarm0);
+    night_mode_service.set_config(saved_cfg.night_mode);
 
-    brightness_service.process(time_us_64());
+    drivers::DateTime init_dt{};
+    const bool init_valid = clock_service.get_time(init_dt);
+    night_mode_service.process(init_valid ? &init_dt : nullptr, time_us_64());
+    const auto init_night_state = night_mode_service.is_screen_blanked()
+                                      ? services::NightBrightnessState::Blanked
+                                      : (night_mode_service.is_screen_dimmed_wake()
+                                             ? services::NightBrightnessState::WakeDim10
+                                             : services::NightBrightnessState::Normal);
+    brightness_service.process(time_us_64(), init_night_state);
     uint8_t applied_brightness = brightness_service.current_level();
     display.set_brightness(applied_brightness);
 
@@ -73,14 +89,14 @@ int main() {
         const bool usb_connected = board.is_usb_serial_connected();
         if (usb_connected && !was_usb_connected) {
             board.print_boot_banner();
-            std::printf("[config] loaded=%s mode=%s manual=%u%% alarm=%s %02u:%02u\n",
+            std::printf("[config] loaded=%s mode=%s manual=%u%% alarm=%s %02u:%02u (%s)\n",
                         config_loaded ? "flash" : "defaults",
                         saved_cfg.brightness_mode == services::BrightnessMode::Auto ? "auto" : "manual",
                         saved_cfg.brightness_percent,
                         saved_cfg.alarm0.enabled ? "ON" : "OFF",
                         saved_cfg.alarm0.hour,
-                        saved_cfg.alarm0.minute);
-            std::printf("[app] SELECT click=time, SELECT hold=alarm, NEXT click=date/temp, NEXT hold=brightness\n");
+                        saved_cfg.alarm0.minute,
+                        services::SoundService::melody_name(saved_cfg.alarm_melody_index));
         }
         was_usb_connected = usb_connected;
 
@@ -91,7 +107,11 @@ int main() {
                 alarm_service.dismiss();
                 continue;
             }
-            if (saved_cfg.button_sound_enabled && event.type == drivers::ButtonEventType::Press) {
+            if (event.type == drivers::ButtonEventType::Press && night_mode_service.wake_on_button(now_us)) {
+                continue;
+            }
+            if (saved_cfg.button_sound_enabled && !night_mode_service.is_quiet_active() &&
+                event.type == drivers::ButtonEventType::Press) {
                 sound_service.play_click(now_us);
             }
             app_manager.handle_event(event);
@@ -101,10 +121,20 @@ int main() {
 
         drivers::DateTime now_dt{};
         const bool time_valid = clock_service.get_time(now_dt);
-        alarm_service.process(time_valid ? &now_dt : nullptr, now_us);
+        float temp_c = 0.0f;
+        const bool temp_valid = clock_service.get_temperature_c(temp_c);
+
+        night_mode_service.process(time_valid ? &now_dt : nullptr, now_us);
+        temp_history_service.process(time_valid ? &now_dt : nullptr, temp_valid, temp_c, now_us);
+        alarm_service.process(time_valid ? &now_dt : nullptr, now_us, night_mode_service.is_quiet_active());
         sound_service.process(now_us);
 
-        brightness_service.process(now_us);
+        const auto night_state = night_mode_service.is_screen_blanked()
+                                     ? services::NightBrightnessState::Blanked
+                                     : (night_mode_service.is_screen_dimmed_wake()
+                                            ? services::NightBrightnessState::WakeDim10
+                                            : services::NightBrightnessState::Normal);
+        brightness_service.process(now_us, night_state);
         const uint8_t target_brightness = brightness_service.current_level();
         if (target_brightness != applied_brightness) {
             applied_brightness = target_brightness;

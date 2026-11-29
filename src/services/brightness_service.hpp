@@ -11,6 +11,12 @@ enum class BrightnessMode : uint8_t {
     Auto = 1,
 };
 
+enum class NightBrightnessState : uint8_t {
+    Normal = 0,
+    Blanked = 1,
+    WakeDim10 = 2,
+};
+
 /**
  * Manages manual and LDR-driven automatic display brightness with EMA smoothing
  * and output hysteresis to prevent visible flicker.
@@ -31,7 +37,7 @@ public:
 
     uint8_t current_level() const { return current_level_; }
 
-    void process(uint64_t now_us);
+    void process(uint64_t now_us, NightBrightnessState night_state = NightBrightnessState::Normal);
 
     static uint8_t map_adc_to_brightness(uint16_t raw_adc);
 

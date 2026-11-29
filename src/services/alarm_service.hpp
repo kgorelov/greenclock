@@ -31,7 +31,11 @@ public:
     const Alarm& get_alarm(size_t index) const;
     bool any_enabled() const;
 
-    void process(const drivers::DateTime* current_time, uint64_t now_us);
+    void set_hourly_chime_enabled(bool enabled) { hourly_chime_enabled_ = enabled; }
+    bool hourly_chime_enabled() const { return hourly_chime_enabled_; }
+
+    void process(const drivers::DateTime* current_time, uint64_t now_us, bool suppress_chime = false);
+    void trigger_now(uint64_t now_us);
     void dismiss();
 
     bool is_ringing() const { return ringing_; }
@@ -54,6 +58,8 @@ private:
     SoundService& sound_service_;
     std::array<Alarm, kMaxAlarms> alarms_{};
     std::array<OccurrenceKey, kMaxAlarms> last_fired_{};
+    OccurrenceKey last_chime_{};
+    bool hourly_chime_enabled_ = false;
     bool ringing_ = false;
     uint64_t ring_start_us_ = 0;
 };

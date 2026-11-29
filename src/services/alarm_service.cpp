@@ -54,7 +54,7 @@ bool AlarmService::matches_datetime(const Alarm& alarm, const drivers::DateTime&
     return dt.hour == alarm.hour && dt.minute == alarm.minute;
 }
 
-void AlarmService::process(const drivers::DateTime* current_time, uint64_t now_us) {
+void AlarmService::process(const drivers::DateTime* current_time, uint64_t now_us, bool suppress_chime) {
     if (ringing_ && (now_us - ring_start_us_) >= kMaxRingDurationUs) {
         dismiss();
     }
@@ -63,6 +63,7 @@ void AlarmService::process(const drivers::DateTime* current_time, uint64_t now_u
         return;
     }
 
+    bool alarm_triggered = false;
     for (size_t i = 0; i < kMaxAlarms; ++i) {
         if (!matches_datetime(alarms_[i], *current_time)) {
             continue;
@@ -74,7 +75,22 @@ void AlarmService::process(const drivers::DateTime* current_time, uint64_t now_u
         ringing_ = true;
         ring_start_us_ = now_us;
         sound_service_.play_alarm(now_us);
+        alarm_triggered = true;
     }
+
+    if (!alarm_triggered && hourly_chime_enabled_ && !suppress_chime &&
+        current_time->minute == 0 && current_time->second <= 2 && !ringing_) {
+        if (!last_chime_.equals(*current_time)) {
+            last_chime_.set_from(*current_time);
+            sound_service_.play_hourly_chime(now_us);
+        }
+    }
+}
+
+void AlarmService::trigger_now(uint64_t now_us) {
+    ringing_ = true;
+    ring_start_us_ = now_us;
+    sound_service_.play_alarm(now_us);
 }
 
 void AlarmService::dismiss() {
