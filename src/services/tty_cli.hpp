@@ -9,7 +9,7 @@
 #include "services/clock_service.hpp"
 #include "services/config_service.hpp"
 #include "services/night_mode_service.hpp"
-#include "services/sound_service.hpp"
+#include "services/sound/sound_service.hpp"
 
 namespace services {
 

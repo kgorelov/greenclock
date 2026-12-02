@@ -38,7 +38,10 @@ struct FieldSpec {
 
 constexpr const char* kValuesOnOff[] = {"on", "off"};
 constexpr const char* kValuesFormat[] = {"24", "12", "am/pm"};
-constexpr const char* kValuesSound[] = {"1", "2", "3", "4", "pacman", "tetris", "mario", "mortalkombat"};
+constexpr const char* kValuesSound[] = {"1", "2", "3", "4", "gentle", "classic", "chime", "urgent"};
+constexpr const char* kValuesDiagSubcmds[] = {"dc", "tone", "burst", "sweep", "env", "suite"};
+constexpr const char* kValuesDiagEnv[] = {"none", "duty", "burst"};
+constexpr const char* kValuesDiagSuite[] = {"freq", "duty", "burst", "move"};
 constexpr const char* kValuesDays[] = {"all", "weekdays", "weekends"};
 constexpr const char* kValuesTempUnit[] = {"C", "F"};
 constexpr const char* kValuesBrightMode[] = {"auto", "manual"};
@@ -87,6 +90,8 @@ constexpr CmdSpec kCommands[] = {
     {DirId::SettingsSounds, "set"},
     {DirId::SettingsSounds, "list"},
     {DirId::SettingsSounds, "play"},
+    {DirId::SettingsSounds, "stop"},
+    {DirId::SettingsSounds, "diag"},
     {DirId::SettingsNightMode, "get"},
     {DirId::SettingsNightMode, "set"},
     {DirId::SettingsNightMode, "switch"},
@@ -294,6 +299,16 @@ bool parse_percent_step(const char* s, uint8_t& out) {
         return false;
     }
     out = static_cast<uint8_t>(v);
+    return true;
+}
+
+bool parse_u16_range(const char* s, uint16_t min_v, uint16_t max_v, uint16_t& out) {
+    char* endp = nullptr;
+    const long v = std::strtol(s, &endp, 10);
+    if (endp == s || *endp != '\0' || v < static_cast<long>(min_v) || v > static_cast<long>(max_v)) {
+        return false;
+    }
+    out = static_cast<uint16_t>(v);
     return true;
 }
 
@@ -672,6 +687,22 @@ void TtyCli::handle_tab_completion() {
             } else if (eq_ci(cmd_entry.name, "play")) {
                 for (const char* v : kValuesSound) {
                     add_candidate(v, "sound");
+                }
+            } else if (eq_ci(cmd_entry.name, "diag")) {
+                if (argc == idx + 1) {
+                    for (const char* v : kValuesDiagSubcmds) {
+                        add_candidate(v, "diag");
+                    }
+                } else if (argc == idx + 2) {
+                    if (eq_ci(argv[idx + 1], "env")) {
+                        for (const char* v : kValuesDiagEnv) {
+                            add_candidate(v, "env");
+                        }
+                    } else if (eq_ci(argv[idx + 1], "suite")) {
+                        for (const char* v : kValuesDiagSuite) {
+                            add_candidate(v, "suite");
+                        }
+                    }
                 }
             } else if (eq_ci(cmd_entry.name, "switch")) {
                 for (const char* v : kValuesOverride) {
@@ -1451,6 +1482,121 @@ void TtyCli::cmd_sounds_action(const char* cmd, int argc, const char* const* arg
         }
         ctx_.sound.play_melody_preview(mel, now_us);
         write_fmt("Playing %u: %s\r\n", static_cast<unsigned>(mel + 1u), SoundService::melody_name(mel));
+        return;
+    }
+    if (eq_ci(cmd, "stop")) {
+        ctx_.sound.stop_all();
+        ctx_.io.write_str("Sound stopped.\r\n");
+        return;
+    }
+    if (eq_ci(cmd, "diag")) {
+        if (argc < 1) {
+            ctx_.io.write_str(
+                "Usage:\r\n"
+                "  diag dc <ms>\r\n"
+                "  diag tone <freq_hz> <duty_pct> <ms>\r\n"
+                "  diag burst <freq_hz> <duty_pct> <on_ms> <off_ms> <count>\r\n"
+                "  diag sweep <start_hz> <end_hz> <duty_pct> <ms>\r\n"
+                "  diag env <none|duty|burst>\r\n"
+                "  diag suite <freq|duty|burst|move>\r\n");
+            return;
+        }
+        const char* sub = argv[0];
+        if (eq_ci(sub, "dc")) {
+            uint16_t ms = 0;
+            if (argc < 2 || !parse_u16_range(argv[1], 1, 5000, ms)) {
+                ctx_.io.write_str("Usage: diag dc <1..5000 ms>\r\n");
+                return;
+            }
+            ctx_.sound.diag_dc(ms, now_us);
+            write_fmt("Diag DC high: %u ms\r\n", ms);
+            return;
+        }
+        if (eq_ci(sub, "tone")) {
+            uint16_t freq = 0;
+            uint16_t duty = 0;
+            uint16_t ms = 0;
+            if (argc < 4 || !parse_u16_range(argv[1], 200, 50000, freq) ||
+                !parse_u16_range(argv[2], 1, 100, duty) ||
+                !parse_u16_range(argv[3], 1, 5000, ms)) {
+                ctx_.io.write_str("Usage: diag tone <200..50000 hz> <1..100 pct> <1..5000 ms>\r\n");
+                return;
+            }
+            ctx_.sound.diag_tone(freq, static_cast<uint8_t>(duty), ms, now_us);
+            write_fmt("Diag tone: %u Hz @ %u%% for %u ms\r\n", freq, duty, ms);
+            return;
+        }
+        if (eq_ci(sub, "burst")) {
+            uint16_t freq = 0;
+            uint16_t duty = 0;
+            uint16_t on_ms = 0;
+            uint16_t off_ms = 0;
+            uint16_t count = 0;
+            if (argc < 6 || !parse_u16_range(argv[1], 200, 50000, freq) ||
+                !parse_u16_range(argv[2], 1, 100, duty) ||
+                !parse_u16_range(argv[3], 1, 2000, on_ms) ||
+                !parse_u16_range(argv[4], 0, 2000, off_ms) ||
+                !parse_u16_range(argv[5], 1, 8, count)) {
+                ctx_.io.write_str("Usage: diag burst <freq_hz> <duty_pct> <on_ms> <off_ms> <1..8>\r\n");
+                return;
+            }
+            ctx_.sound.diag_burst(freq, static_cast<uint8_t>(duty), on_ms, off_ms,
+                                  static_cast<uint8_t>(count), now_us);
+            write_fmt("Diag burst: %u Hz @ %u%% (%u ms on / %u ms off x%u)\r\n",
+                      freq, duty, on_ms, off_ms, count);
+            return;
+        }
+        if (eq_ci(sub, "sweep")) {
+            uint16_t start_hz = 0;
+            uint16_t end_hz = 0;
+            uint16_t duty = 0;
+            uint16_t ms = 0;
+            if (argc < 5 || !parse_u16_range(argv[1], 200, 50000, start_hz) ||
+                !parse_u16_range(argv[2], 200, 50000, end_hz) ||
+                !parse_u16_range(argv[3], 1, 100, duty) ||
+                !parse_u16_range(argv[4], 1, 5000, ms)) {
+                ctx_.io.write_str("Usage: diag sweep <start_hz> <end_hz> <duty_pct> <ms>\r\n");
+                return;
+            }
+            ctx_.sound.diag_sweep(start_hz, end_hz, static_cast<uint8_t>(duty), ms, now_us);
+            write_fmt("Diag sweep: %u -> %u Hz @ %u%% over %u ms\r\n", start_hz, end_hz, duty, ms);
+            return;
+        }
+        if (eq_ci(sub, "env")) {
+            if (argc < 2) {
+                ctx_.io.write_str("Usage: diag env <none|duty|burst>\r\n");
+                return;
+            }
+            if (eq_ci(argv[1], "none")) {
+                ctx_.sound.set_envelope_mode(EnvelopeMode::None);
+            } else if (eq_ci(argv[1], "duty")) {
+                ctx_.sound.set_envelope_mode(EnvelopeMode::DutyRamp);
+            } else if (eq_ci(argv[1], "burst")) {
+                ctx_.sound.set_envelope_mode(EnvelopeMode::BurstGate);
+            } else {
+                write_fmt("Invalid envelope mode '%s' (use none|duty|burst)\r\n", argv[1]);
+                return;
+            }
+            write_fmt("Envelope mode set to %s\r\n", argv[1]);
+            return;
+        }
+        if (eq_ci(sub, "suite")) {
+            if (argc < 2 || !ctx_.sound.diag_suite(argv[1], now_us)) {
+                ctx_.io.write_str("Usage: diag suite <freq|duty|burst|move>\r\n");
+                return;
+            }
+            if (eq_ci(argv[1], "freq")) {
+                ctx_.io.write_str("Diag suite freq: 1600..3000 Hz (200 Hz steps, 80ms @ 50%)\r\n");
+            } else if (eq_ci(argv[1], "duty")) {
+                ctx_.io.write_str("Diag suite duty: 50,40,30,25,20,15,10,5% @ 2400 Hz (120ms)\r\n");
+            } else if (eq_ci(argv[1], "burst")) {
+                ctx_.io.write_str("Diag suite burst: 20/40, 40/80, 80/120 ms @ 2400 Hz (50%)\r\n");
+            } else {
+                ctx_.io.write_str("Diag suite move: const 2400, up 2000->2500, down 2500->2000, alt 2150/2450\r\n");
+            }
+            return;
+        }
+        write_fmt("Unknown diag subcommand '%s'\r\n", sub);
     }
 }
 

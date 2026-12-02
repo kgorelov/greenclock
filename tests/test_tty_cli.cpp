@@ -5,15 +5,15 @@
 #include <vector>
 
 #include "drivers/button_state_machine.hpp"
-#include "drivers/buzzer.hpp"
 #include "drivers/ds3231.hpp"
 #include "drivers/light_sensor.hpp"
+#include "drivers/pwm_piezo_driver.hpp"
 #include "services/alarm_service.hpp"
 #include "services/brightness_service.hpp"
 #include "services/clock_service.hpp"
 #include "services/config_service.hpp"
 #include "services/night_mode_service.hpp"
-#include "services/sound_service.hpp"
+#include "services/sound/sound_service.hpp"
 #include "services/tty_cli.hpp"
 
 namespace drivers {
@@ -48,11 +48,17 @@ bool ConfigService::save_if_changed(const AppConfig& cfg) {
 
 namespace {
 
-class MockBuzzer final : public drivers::IBuzzer {
+class MockPiezo final : public drivers::IPiezoDriver {
 public:
-    void start_note(uint16_t, uint8_t) override { active = true; }
-    void stop() override { active = false; }
+    void set_tone(uint32_t freq_hz, uint8_t duty_pct) override {
+        active = true;
+        last_freq = freq_hz;
+        last_duty = duty_pct;
+    }
+    void silence() override { active = false; }
     bool active = false;
+    uint32_t last_freq = 0;
+    uint8_t last_duty = 0;
 };
 
 class MockLightSensor final : public drivers::ILightSensor {
@@ -90,8 +96,8 @@ struct Harness {
     MockTtyIo io;
     drivers::Ds3231 rtc;
     services::ClockService clock{rtc};
-    MockBuzzer buzzer;
-    services::SoundService sound{buzzer};
+    MockPiezo piezo;
+    services::SoundService sound{piezo};
     services::AlarmService alarm{sound};
     MockLightSensor ldr;
     services::BrightnessService brightness{ldr};
@@ -250,12 +256,45 @@ void test_tab_autocompletion() {
     assert(h.config.brightness_mode == services::BrightnessMode::Auto);
 }
 
+void test_sounds_diagnostics() {
+    Harness h;
+    auto cli = h.make_cli();
+
+    cli.execute_line("settings sounds", 100);
+    assert(cli.current_dir() == services::TtyCli::DirId::SettingsSounds);
+
+    h.io.tx.clear();
+    cli.execute_line("list", 110);
+    assert(h.io.tx.find("gentle") != std::string::npos);
+    assert(h.io.tx.find("urgent") != std::string::npos);
+
+    cli.execute_line("diag dc 150", 200);
+    assert(h.piezo.active && h.piezo.last_duty == 100);
+
+    cli.execute_line("stop", 250);
+    assert(!h.piezo.active);
+
+    cli.execute_line("diag tone 2400 35 100", 300);
+    assert(h.piezo.active && h.piezo.last_freq == 2400 && h.piezo.last_duty == 35);
+
+    cli.execute_line("diag sweep 2000 2600 50 100", 400);
+    h.sound.process(450);
+    assert(h.piezo.active);
+
+    cli.execute_line("diag env duty", 500);
+    assert(h.sound.envelope_mode() == services::EnvelopeMode::DutyRamp);
+
+    cli.execute_line("diag suite freq", 600);
+    assert(h.piezo.active && h.piezo.last_freq == 1600);
+}
+
 }  // namespace
 
 int main() {
     test_commands_and_export_import();
     test_directory_navigation_and_partial_commands();
     test_tab_autocompletion();
+    test_sounds_diagnostics();
 
     std::printf("All TtyCli tests passed.\n");
     return 0;

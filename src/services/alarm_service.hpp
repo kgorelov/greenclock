@@ -5,7 +5,7 @@
 #include <cstdint>
 
 #include "drivers/ds3231_codec.hpp"
-#include "services/sound_service.hpp"
+#include "services/sound/sound_service.hpp"
 
 namespace services {
 

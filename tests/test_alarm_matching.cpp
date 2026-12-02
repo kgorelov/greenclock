@@ -2,37 +2,37 @@
 #include <cstdio>
 #include <cstring>
 
-#include "drivers/buzzer.hpp"
 #include "drivers/ds3231_codec.hpp"
+#include "drivers/pwm_piezo_driver.hpp"
 #include "services/alarm_service.hpp"
-#include "services/sound_service.hpp"
+#include "services/sound/sound_service.hpp"
 
 using drivers::DateTime;
 using services::Alarm;
 using services::AlarmService;
-using services::SoundPattern;
+using services::SoundPriority;
 using services::SoundService;
 
 namespace {
 
-class MockBuzzer final : public drivers::IBuzzer {
+class MockPiezo final : public drivers::IPiezoDriver {
 public:
-    void start_note(uint16_t freq_hz, uint8_t volume_percent) override {
+    void set_tone(uint32_t frequency_hz, uint8_t duty_percent) override {
         active = true;
-        last_freq = freq_hz;
-        last_volume = volume_percent;
-        ++start_count;
+        last_freq = frequency_hz;
+        last_duty = duty_percent;
+        ++tone_count;
     }
-    void stop() override {
+    void silence() override {
         active = false;
-        ++stop_count;
+        ++silence_count;
     }
 
     bool active = false;
-    uint16_t last_freq = 0;
-    uint8_t last_volume = 0;
-    int start_count = 0;
-    int stop_count = 0;
+    uint32_t last_freq = 0;
+    uint8_t last_duty = 0;
+    int tone_count = 0;
+    int silence_count = 0;
 };
 
 void test_weekday_matching() {
@@ -57,8 +57,8 @@ void test_weekday_matching() {
 }
 
 void test_duplicate_suppression_within_same_minute() {
-    MockBuzzer buzzer;
-    SoundService sound(buzzer);
+    MockPiezo piezo;
+    SoundService sound(piezo);
     AlarmService alarms(sound);
 
     Alarm a{};
@@ -71,11 +71,11 @@ void test_duplicate_suppression_within_same_minute() {
     DateTime dt{2026, 11, 29, 7, 8, 15, 0};
     alarms.process(&dt, 1'000'000);
     assert(alarms.is_ringing());
-    assert(buzzer.active);
+    assert(piezo.active);
 
     alarms.dismiss();
     assert(!alarms.is_ringing());
-    assert(!buzzer.active);
+    assert(!piezo.active);
 
     dt.second = 30;
     alarms.process(&dt, 31'000'000);
@@ -89,15 +89,15 @@ void test_duplicate_suppression_within_same_minute() {
 }
 
 void test_melodies_volume_and_hourly_chime() {
-    MockBuzzer buzzer;
-    SoundService sound(buzzer);
+    MockPiezo piezo;
+    SoundService sound(piezo);
     sound.set_volume_percent(60);
-    sound.set_alarm_melody(1);  // tetris
+    sound.set_alarm_melody(1);  // classic
 
-    assert(std::strcmp(SoundService::melody_name(0), "pacman") == 0);
-    assert(std::strcmp(SoundService::melody_name(1), "tetris") == 0);
-    assert(std::strcmp(SoundService::melody_name(2), "mario") == 0);
-    assert(std::strcmp(SoundService::melody_name(3), "mortalkombat") == 0);
+    assert(std::strcmp(SoundService::melody_name(0), "gentle") == 0);
+    assert(std::strcmp(SoundService::melody_name(1), "classic") == 0);
+    assert(std::strcmp(SoundService::melody_name(2), "chime") == 0);
+    assert(std::strcmp(SoundService::melody_name(3), "urgent") == 0);
 
     AlarmService alarms(sound);
     alarms.set_hourly_chime_enabled(true);
@@ -105,39 +105,40 @@ void test_melodies_volume_and_hourly_chime() {
     // Top of hour triggers chime when not suppressed.
     DateTime top_hour{2026, 11, 29, 7, 14, 0, 0};
     alarms.process(&top_hour, 100'000, false);
-    assert(sound.active_pattern() == SoundPattern::HourlyChime);
-    assert(buzzer.last_volume == 60);
+    assert(sound.active_priority() == SoundPriority::Chime);
+    assert(piezo.active);
+    assert(piezo.last_duty > 0);
 
     // Same hour must not chime twice.
     sound.stop_all();
     top_hour.second = 1;
     alarms.process(&top_hour, 1'100'000, false);
-    assert(sound.active_pattern() == SoundPattern::None);
+    assert(sound.active_priority() == SoundPriority::None);
 
     // Suppressed in Night Mode.
     top_hour.hour = 15;
     top_hour.second = 0;
     alarms.process(&top_hour, 3'600'000'000ULL, true);
-    assert(sound.active_pattern() == SoundPattern::None);
+    assert(sound.active_priority() == SoundPriority::None);
 
     // Manual trigger_now plays alarm melody and ignores click interruption.
     alarms.trigger_now(4'000'000'000ULL);
     assert(alarms.is_ringing());
-    assert(sound.active_pattern() == SoundPattern::Alarm);
-    const uint16_t lead_freq = buzzer.last_freq;
+    assert(sound.active_priority() == SoundPriority::Alarm);
+    const uint32_t lead_freq = piezo.last_freq;
     assert(lead_freq > 0);
 
-    // Pure steady pitch during the active gate window (no mid-note chopping).
-    sound.process(4'000'000'000ULL + 100'000);
-    assert(buzzer.active);
-    assert(buzzer.last_freq == lead_freq);
+    // Steady tone during first 55 ms burst of 'classic'.
+    sound.process(4'000'000'000ULL + 20'000);
+    assert(piezo.active);
+    assert(piezo.last_freq == lead_freq);
 
-    // Articulation gate: near the end of the 400 ms note (after 340 ms gate), buzzer silences cleanly.
-    sound.process(4'000'000'000ULL + 360'000);
-    assert(!buzzer.active);
+    // Enters silence gap after 55 ms burst.
+    sound.process(4'000'000'000ULL + 60'000);
+    assert(!piezo.active);
 
     sound.play_click(4'000'010'000ULL);
-    assert(sound.active_pattern() == SoundPattern::Alarm);
+    assert(sound.active_priority() == SoundPriority::Alarm);
 }
 
 }  // namespace

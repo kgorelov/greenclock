@@ -4,10 +4,10 @@
 #include "apps/clock/clock_app.hpp"
 #include "board/board.hpp"
 #include "drivers/buttons.hpp"
-#include "drivers/buzzer.hpp"
 #include "drivers/display_matrix.hpp"
 #include "drivers/ds3231.hpp"
 #include "drivers/light_sensor.hpp"
+#include "drivers/pwm_piezo_driver.hpp"
 #include "hardware/sync.h"
 #include "hardware/watchdog.h"
 #include "pico/stdlib.h"
@@ -16,7 +16,7 @@
 #include "services/clock_service.hpp"
 #include "services/config_service.hpp"
 #include "services/night_mode_service.hpp"
-#include "services/sound_service.hpp"
+#include "services/sound/sound_service.hpp"
 #include "services/temp_history_service.hpp"
 #include "services/tty_cli.hpp"
 #include "ui/canvas.hpp"
@@ -75,8 +75,8 @@ int main() {
     drivers::Buttons buttons;
     buttons.begin();
 
-    drivers::Buzzer buzzer;
-    buzzer.begin();
+    drivers::PwmPiezoDriver piezo;
+    piezo.init();
 
     drivers::LightSensor light_sensor;
     light_sensor.begin();
@@ -85,7 +85,7 @@ int main() {
     services::ClockService clock_service(rtc);
     clock_service.init(time_us_64());
 
-    services::SoundService sound_service(buzzer);
+    services::SoundService sound_service(piezo);
     services::AlarmService alarm_service(sound_service);
     services::BrightnessService brightness_service(light_sensor);
     services::NightModeService night_mode_service;
