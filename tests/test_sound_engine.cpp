@@ -261,13 +261,38 @@ void test_volume_scaling_and_envelope_hook() {
     SoundEngine engine(drv);
 
     static constexpr SoundSegment kSeg[] = {
-        {SegmentType::Tone, 2400, 2400, 100, 20, 20, 80},
+        {SegmentType::Tone, 2400, 2400, 100, 20, 20, 100},
     };
     const SoundPattern pattern{kSeg, 1, SoundPriority::Preview, true};
 
+    // Calibrated volume mapping across 10..100% is strictly monotonic and >= kMinAudibleDutyPct.
     engine.set_envelope_mode(EnvelopeMode::None);
-    assert(engine.request(pattern, false, 50, 0));
-    assert(drv.last_duty_percent == 40);  // 80% * 50%
+    uint8_t prev_duty = 0;
+    for (uint8_t vol = 10; vol <= 100; vol += 10) {
+        assert(engine.request(pattern, false, vol, 0));
+        assert(drv.last_duty_percent >= SoundEngine::kMinAudibleDutyPct);
+        assert(drv.last_duty_percent > prev_duty);
+        prev_duty = drv.last_duty_percent;
+    }
+    assert(prev_duty == 100);
+
+    // DutyRamp: ramps from kMinAudibleDutyPct at t=0 up to target_duty at sustain.
+    engine.set_envelope_mode(EnvelopeMode::DutyRamp);
+    assert(engine.request(pattern, false, 100, 100'000ULL));
+    assert(drv.last_duty_percent == SoundEngine::kMinAudibleDutyPct);
+    engine.process(100'000ULL + 10'000ULL);  // mid-attack
+    assert(drv.last_duty_percent > SoundEngine::kMinAudibleDutyPct && drv.last_duty_percent < 100);
+    engine.process(100'000ULL + 50'000ULL);  // sustain
+    assert(drv.last_duty_percent == 100);
+    engine.process(100'000ULL + 90'000ULL);  // mid-release
+    assert(drv.last_duty_percent > SoundEngine::kMinAudibleDutyPct && drv.last_duty_percent < 100);
+
+    // BurstGate: micro-gates during attack, solid during sustain.
+    engine.set_envelope_mode(EnvelopeMode::BurstGate);
+    assert(engine.request(pattern, false, 100, 200'000ULL));
+    assert(!drv.active);  // env_q8 == 0 at t=0 -> gated off
+    engine.process(200'000ULL + 50'000ULL);  // sustain -> solid
+    assert(drv.active && drv.last_duty_percent == 100);
 
     engine.stop();
     assert(!drv.active);

@@ -158,19 +158,26 @@ uint8_t SoundEngine::compute_drive_duty(uint8_t nominal_duty_percent,
         return 0;
     }
 
-    const uint8_t capped_nominal = std::min<uint8_t>(nominal_duty_percent, 100);
-    uint32_t target_duty =
-        (static_cast<uint32_t>(capped_nominal) * static_cast<uint32_t>(volume_percent) + 50u) / 100u;
-    if (target_duty == 0) {
-        target_duty = 1;
+    const uint32_t max_duty = std::min<uint32_t>(nominal_duty_percent, kMaxAudibleDutyPct);
+    const uint32_t min_duty = std::min<uint32_t>(kMinAudibleDutyPct, max_duty);
+    const uint32_t clamped_vol = std::min<uint32_t>(volume_percent, 100u);
+
+    // Map user volume [10..100]% onto [min_duty .. max_duty] so V 10..V 100 are all
+    // reliably audible above the piezo's startup threshold and monotonically louder.
+    uint32_t target_duty = max_duty;
+    if (clamped_vol <= 10u) {
+        target_duty = std::max<uint32_t>(1u, (min_duty * clamped_vol + 5u) / 10u);
+    } else if (clamped_vol < 100u) {
+        target_duty = min_duty + ((max_duty - min_duty) * (clamped_vol - 10u) + 45u) / 90u;
     }
 
-    // Provisional envelope modes; Milestone 4 calibrates [duty_floor .. duty_ceiling] on hardware.
     switch (envelope_mode_) {
         case EnvelopeMode::None:
             return static_cast<uint8_t>(target_duty);
         case EnvelopeMode::DutyRamp: {
-            const uint32_t scaled = (target_duty * static_cast<uint32_t>(env_q8) + 128u) / 256u;
+            const uint32_t ramp_floor = std::min<uint32_t>(kMinAudibleDutyPct, target_duty);
+            const uint32_t scaled =
+                ramp_floor + ((target_duty - ramp_floor) * static_cast<uint32_t>(env_q8) + 128u) / 256u;
             return static_cast<uint8_t>(std::max<uint32_t>(1u, scaled));
         }
         case EnvelopeMode::BurstGate: {

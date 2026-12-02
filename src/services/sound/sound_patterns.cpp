@@ -6,81 +6,81 @@ namespace services::sound_patterns {
 
 namespace {
 
-// Provisional frequencies near the nominal ~2.4 kHz piezo band; tuned in Milestone 3 & 5.
+// Calibrated for GP14 active buzzer (~48% audible floor, 100% full DC loud).
 
 constexpr std::array<SoundSegment, 1> kUiTickSegs = {{
-    {SegmentType::Tone, 2200, 2200, 6, 0, 0, 25},
+    {SegmentType::Tone, 2200, 2200, 6, 0, 0, 52},
 }};
 constexpr SoundPattern kUiTickPattern{
     kUiTickSegs.data(), static_cast<uint8_t>(kUiTickSegs.size()), SoundPriority::Ui, false};
 
 constexpr std::array<SoundSegment, 1> kUiNavigateSegs = {{
-    {SegmentType::Tone, 2100, 2100, 8, 0, 0, 30},
+    {SegmentType::Tone, 2100, 2100, 8, 0, 0, 55},
 }};
 constexpr SoundPattern kUiNavigatePattern{
     kUiNavigateSegs.data(), static_cast<uint8_t>(kUiNavigateSegs.size()), SoundPriority::Ui, false};
 
 constexpr std::array<SoundSegment, 3> kUiConfirmSegs = {{
-    {SegmentType::Tone, 2050, 2050, 22, 0, 0, 35},
+    {SegmentType::Tone, 2050, 2050, 22, 0, 0, 60},
     {SegmentType::Silence, 0, 0, 18, 0, 0, 0},
-    {SegmentType::Tone, 2450, 2450, 32, 0, 8, 40},
+    {SegmentType::Tone, 2450, 2450, 32, 0, 8, 65},
 }};
 constexpr SoundPattern kUiConfirmPattern{
     kUiConfirmSegs.data(), static_cast<uint8_t>(kUiConfirmSegs.size()), SoundPriority::Ui, true};
 
 constexpr std::array<SoundSegment, 3> kUiRejectSegs = {{
-    {SegmentType::Tone, 2350, 2350, 25, 0, 0, 35},
+    {SegmentType::Tone, 2350, 2350, 25, 0, 0, 60},
     {SegmentType::Silence, 0, 0, 20, 0, 0, 0},
-    {SegmentType::Tone, 1900, 1900, 35, 0, 10, 35},
+    {SegmentType::Tone, 1900, 1900, 35, 0, 10, 58},
 }};
 constexpr SoundPattern kUiRejectPattern{
     kUiRejectSegs.data(), static_cast<uint8_t>(kUiRejectSegs.size()), SoundPriority::Ui, true};
 
 constexpr std::array<SoundSegment, 3> kHourlyChimeSegs = {{
-    {SegmentType::Tone, 2000, 2000, 55, 8, 20, 45},
+    {SegmentType::Tone, 2000, 2000, 55, 8, 20, 72},
     {SegmentType::Silence, 0, 0, 65, 0, 0, 0},
-    {SegmentType::Tone, 2400, 2400, 85, 8, 35, 50},
+    {SegmentType::Tone, 2400, 2400, 85, 8, 35, 78},
 }};
 constexpr SoundPattern kHourlyChimePattern{
     kHourlyChimeSegs.data(), static_cast<uint8_t>(kHourlyChimeSegs.size()), SoundPriority::Chime, true};
 
 // 1: gentle ("Gentle Double-Beep")
 constexpr std::array<SoundSegment, 4> kAlarmGentleSegs = {{
-    {SegmentType::Tone, 2200, 2200, 45, 8, 12, 45},
+    {SegmentType::Tone, 2200, 2200, 45, 8, 12, 90},
     {SegmentType::Silence, 0, 0, 75, 0, 0, 0},
-    {SegmentType::Tone, 2200, 2200, 55, 8, 15, 45},
+    {SegmentType::Tone, 2200, 2200, 55, 8, 15, 95},
     {SegmentType::Silence, 0, 0, 850, 0, 0, 0},
 }};
 
 // 2: classic ("Classic Quad-Pulse")
 constexpr std::array<SoundSegment, 8> kAlarmClassicSegs = {{
-    {SegmentType::Tone, 2400, 2400, 55, 5, 8, 50},
+    {SegmentType::Tone, 2400, 2400, 55, 5, 8, 100},
     {SegmentType::Silence, 0, 0, 65, 0, 0, 0},
-    {SegmentType::Tone, 2400, 2400, 55, 5, 8, 50},
+    {SegmentType::Tone, 2400, 2400, 55, 5, 8, 100},
     {SegmentType::Silence, 0, 0, 65, 0, 0, 0},
-    {SegmentType::Tone, 2400, 2400, 55, 5, 8, 50},
+    {SegmentType::Tone, 2400, 2400, 55, 5, 8, 100},
     {SegmentType::Silence, 0, 0, 65, 0, 0, 0},
-    {SegmentType::Tone, 2400, 2400, 55, 5, 8, 50},
+    {SegmentType::Tone, 2400, 2400, 55, 5, 8, 100},
     {SegmentType::Silence, 0, 0, 650, 0, 0, 0},
 }};
 
 // 3: chime ("Rising Chirp")
 constexpr std::array<SoundSegment, 4> kAlarmChimeSegs = {{
-    {SegmentType::Tone, 1950, 2200, 65, 8, 12, 50},
+    {SegmentType::Tone, 1950, 2200, 65, 8, 12, 95},
     {SegmentType::Silence, 0, 0, 70, 0, 0, 0},
-    {SegmentType::Tone, 2200, 2480, 80, 8, 18, 50},
+    {SegmentType::Tone, 2200, 2480, 80, 8, 18, 100},
     {SegmentType::Silence, 0, 0, 750, 0, 0, 0},
 }};
 
 // 4: urgent ("Brisk Duo-Tone")
 constexpr std::array<SoundSegment, 8> kAlarmUrgentSegs = {{
-    {SegmentType::Tone, 2250, 2250, 70, 4, 6, 55},
+    {SegmentType::Tone, 2250, 2250, 70, 4, 6, 100},
     {SegmentType::Silence, 0, 0, 45, 0, 0, 0},
-    {SegmentType::Tone, 2500, 2500, 70, 4, 6, 55},
+    {SegmentType::Tone, 2500, 2500, 70, 4, 6, 100},
     {SegmentType::Silence, 0, 0, 45, 0, 0, 0},
-    {SegmentType::Tone, 2250, 2250, 70, 4, 6, 55},
+    {SegmentType::Tone, 2250, 2250, 70, 4, 6, 100},
     {SegmentType::Silence, 0, 0, 45, 0, 0, 0},
-    {SegmentType::Tone, 2500, 2500, 70, 4, 6, 55},
+    {SegmentType::Tone, 2500, 2500, 70, 4, 6, 100},
     {SegmentType::Silence, 0, 0, 450, 0, 0, 0},
 }};
 

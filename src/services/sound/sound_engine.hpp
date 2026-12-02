@@ -10,6 +10,10 @@ namespace services {
 class SoundEngine {
 public:
     static constexpr uint8_t kMaxSegmentTransitionsPerUpdate = 8;
+    // Empirically measured on Pico-Clock-Green GP14 active buzzer in Milestone 3:
+    // < 45% duty at 2.4 kHz drops below oscillation threshold; 100% is full DC loud.
+    static constexpr uint8_t kMinAudibleDutyPct = 48;
+    static constexpr uint8_t kMaxAudibleDutyPct = 100;
 
     explicit SoundEngine(drivers::IPiezoDriver& driver);
 
