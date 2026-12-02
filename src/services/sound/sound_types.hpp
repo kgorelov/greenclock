@@ -38,6 +38,8 @@ struct SoundPattern {
     uint16_t segment_count = 0;
     SoundPriority priority = SoundPriority::Ui;
     bool allow_same_priority_replace = true;
+    bool enable_vibrato = false;    // Gentle ~6 Hz vibrato on sustained notes (>= 180 ms)
+    bool enable_harmonics = false;  // Warm onset scoop + PWM harmonic shimmer
 };
 
 }  // namespace services

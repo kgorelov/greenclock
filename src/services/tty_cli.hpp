@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -79,8 +80,20 @@ private:
         Import,
     };
 
+    enum class EscState : uint8_t {
+        None,
+        Esc,
+        Csi,
+    };
+
+    static constexpr size_t kLineCapacity = 160;
+    static constexpr size_t kHistoryCapacity = 10;
+
     void handle_command_char(int ch, uint64_t now_us);
     void handle_tab_completion();
+    void push_history(const char* line);
+    void recall_history(int delta);
+    void replace_line(const char* text, size_t len);
     void handle_interactive_char(int ch, uint64_t now_us);
     void handle_watch_char(int ch);
     void handle_import_line(const char* line, uint64_t now_us);
@@ -115,8 +128,14 @@ private:
     TtyContext ctx_;
     DirId cwd_ = DirId::Root;
     CliMode mode_ = CliMode::Command;
-    char line_buf_[160]{};
+    EscState esc_state_ = EscState::None;
+    char line_buf_[kLineCapacity]{};
     size_t line_len_ = 0;
+    std::array<std::array<char, kLineCapacity>, kHistoryCapacity> history_{};
+    size_t history_count_ = 0;
+    int history_pos_ = -1;
+    char saved_draft_[kLineCapacity]{};
+    size_t saved_draft_len_ = 0;
     uint64_t last_watch_us_ = 0;
 };
 

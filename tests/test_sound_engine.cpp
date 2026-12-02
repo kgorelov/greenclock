@@ -260,39 +260,74 @@ void test_volume_scaling_and_envelope_hook() {
     MockPiezoDriver drv;
     SoundEngine engine(drv);
 
-    static constexpr SoundSegment kSeg[] = {
+    // Default envelope mode is DutyRamp for smooth musical articulation.
+    assert(engine.envelope_mode() == EnvelopeMode::DutyRamp);
+
+    static constexpr SoundSegment kSeg2400[] = {
         {SegmentType::Tone, 2400, 2400, 100, 20, 20, 100},
     };
-    const SoundPattern pattern{kSeg, 1, SoundPriority::Preview, true};
+    static constexpr SoundSegment kSeg880[] = {
+        {SegmentType::Tone, 880, 880, 200, 20, 30, 80},
+    };
+    const SoundPattern pat2400{kSeg2400, 1, SoundPriority::Preview, true};
+    const SoundPattern pat880{kSeg880, 1, SoundPriority::Preview, true};
 
-    // Calibrated volume mapping across 10..100% is strictly monotonic and >= kMinAudibleDutyPct.
+    // Frequency-aware pulse-width floor: 880 Hz allows lower duty than 2400 Hz.
+    const uint8_t floor_880 = SoundEngine::min_audible_duty_for_freq(880);
+    const uint8_t floor_2400 = SoundEngine::min_audible_duty_for_freq(2400);
+    assert(floor_880 < floor_2400);
+    assert(floor_2400 >= 45);
+
+    // Calibrated volume mapping across 10..100% is strictly monotonic at both 880 Hz and 2400 Hz.
     engine.set_envelope_mode(EnvelopeMode::None);
     uint8_t prev_duty = 0;
     for (uint8_t vol = 10; vol <= 100; vol += 10) {
-        assert(engine.request(pattern, false, vol, 0));
-        assert(drv.last_duty_percent >= SoundEngine::kMinAudibleDutyPct);
+        assert(engine.request(pat2400, false, vol, 0));
+        assert(drv.last_duty_percent >= floor_2400);
         assert(drv.last_duty_percent > prev_duty);
         prev_duty = drv.last_duty_percent;
     }
     assert(prev_duty == 100);
 
-    // DutyRamp: ramps from kMinAudibleDutyPct at t=0 up to target_duty at sustain.
+    prev_duty = 0;
+    for (uint8_t vol = 10; vol <= 100; vol += 10) {
+        assert(engine.request(pat880, false, vol, 0));
+        assert(drv.last_duty_percent >= floor_880);
+        assert(drv.last_duty_percent > prev_duty);
+        prev_duty = drv.last_duty_percent;
+    }
+    assert(prev_duty == 80);
+
+    // DutyRamp: ramps from floor_2400 at t=0 up to target_duty at peak, then decays softly.
     engine.set_envelope_mode(EnvelopeMode::DutyRamp);
-    assert(engine.request(pattern, false, 100, 100'000ULL));
-    assert(drv.last_duty_percent == SoundEngine::kMinAudibleDutyPct);
+    assert(engine.request(pat2400, false, 100, 100'000ULL));
+    assert(drv.last_duty_percent == floor_2400);
     engine.process(100'000ULL + 10'000ULL);  // mid-attack
-    assert(drv.last_duty_percent > SoundEngine::kMinAudibleDutyPct && drv.last_duty_percent < 100);
-    engine.process(100'000ULL + 50'000ULL);  // sustain
+    assert(drv.last_duty_percent > floor_2400 && drv.last_duty_percent < 100);
+    engine.process(100'000ULL + 20'000ULL);  // peak at end of attack
     assert(drv.last_duty_percent == 100);
     engine.process(100'000ULL + 90'000ULL);  // mid-release
-    assert(drv.last_duty_percent > SoundEngine::kMinAudibleDutyPct && drv.last_duty_percent < 100);
+    assert(drv.last_duty_percent >= floor_2400 && drv.last_duty_percent < 100);
 
-    // BurstGate: micro-gates during attack, solid during sustain.
+    // BurstGate: micro-gates during attack, solid at peak.
     engine.set_envelope_mode(EnvelopeMode::BurstGate);
-    assert(engine.request(pattern, false, 100, 200'000ULL));
+    assert(engine.request(pat2400, false, 100, 200'000ULL));
     assert(!drv.active);  // env_q8 == 0 at t=0 -> gated off
-    engine.process(200'000ULL + 50'000ULL);  // sustain -> solid
+    engine.process(200'000ULL + 20'000ULL);  // peak -> solid
     assert(drv.active && drv.last_duty_percent == 100);
+
+    // Expressive vibrato + harmonics: onset scoop + sustained vibrato + duty shimmer.
+    engine.set_envelope_mode(EnvelopeMode::DutyRamp);
+    static constexpr SoundSegment kExprSeg[] = {
+        {SegmentType::Tone, 1000, 1000, 240, 10, 30, 80},
+    };
+    const SoundPattern expr_pat{kExprSeg, 1, SoundPriority::Preview, true, true, true};
+    assert(engine.request(expr_pat, false, 100, 300'000ULL));
+    assert(drv.last_freq_hz < 1000);  // Warm onset pitch scoop (-1.4%)
+    engine.process(300'000ULL + 85'000ULL);  // Vibrato +peak (+40 ms after 45 ms onset)
+    assert(drv.last_freq_hz > 1000);
+    engine.process(300'000ULL + 165'000ULL);  // Vibrato -peak (+120 ms after 45 ms onset)
+    assert(drv.last_freq_hz < 1000);
 
     engine.stop();
     assert(!drv.active);

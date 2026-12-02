@@ -60,7 +60,13 @@ constexpr std::array<SoundSegment, 3> kHourlyChimeSegs = {{
     {SegmentType::Tone, 2400, 2400, 85, 8, 35, 78},
 }};
 constexpr SoundPattern kHourlyChimePattern{
-    kHourlyChimeSegs.data(), static_cast<uint16_t>(kHourlyChimeSegs.size()), SoundPriority::Chime, true};
+    kHourlyChimeSegs.data(),
+    static_cast<uint16_t>(kHourlyChimeSegs.size()),
+    SoundPriority::Chime,
+    true,
+    true,
+    true,
+};
 
 // -----------------------------------------------------------------------------
 // Classic Clock Alarms (Slots 1..4)
@@ -136,22 +142,22 @@ struct MelodyNote {
     uint16_t gate_ms;
 };
 
-// Compensate for the board's high-frequency roll-off: lower notes use moderate
-// duty (~78..88%) so they don't overpower higher notes (95..100%).
+// Compensate for the board's high-frequency roll-off while keeping duty in a warm,
+// harmonic-rich range (~66..92%) so melodies never sound harsh or overdriven.
 constexpr uint8_t compensated_note_duty(uint16_t freq_hz) {
     if (freq_hz >= 1850) {
-        return 100;
+        return 92;
     }
     if (freq_hz >= 1500) {
-        return 95;
+        return 85;
     }
     if (freq_hz >= 1150) {
-        return 88;
+        return 78;
     }
     if (freq_hz >= 850) {
-        return 82;
+        return 72;
     }
-    return 78;
+    return 66;
 }
 
 template <size_t MaxSegments>
@@ -181,8 +187,8 @@ constexpr CompiledMelody<MaxSegments> compile_melody(const std::array<MelodyNote
 
         const uint16_t on_ms = (n.gate_ms > 0 && n.gate_ms <= n.duration_ms) ? n.gate_ms : n.duration_ms;
         const uint16_t off_ms = static_cast<uint16_t>(n.duration_ms - on_ms);
-        const uint16_t atk_ms = (on_ms >= 60) ? 4 : 2;
-        const uint16_t rel_ms = (on_ms >= 60) ? 8 : 4;
+        const uint16_t atk_ms = (on_ms >= 100) ? 14 : ((on_ms >= 50) ? 8 : 4);
+        const uint16_t rel_ms = (on_ms >= 220) ? 45 : ((on_ms >= 100) ? 28 : static_cast<uint16_t>(on_ms / 3u));
         out.segments[idx++] = {
             SegmentType::Tone, n.freq_hz, n.freq_hz, on_ms, atk_ms, rel_ms, compensated_note_duty(n.freq_hz)};
         if (off_ms > 0) {
@@ -502,21 +508,21 @@ struct AlarmPatternEntry {
 
 constexpr std::array<AlarmPatternEntry, kAlarmPatternCount> kAlarmPatterns = {{
     {"gentle",
-     {kAlarmGentleSegs.data(), static_cast<uint16_t>(kAlarmGentleSegs.size()), SoundPriority::Alarm, true}},
+     {kAlarmGentleSegs.data(), static_cast<uint16_t>(kAlarmGentleSegs.size()), SoundPriority::Alarm, true, false, true}},
     {"classic",
-     {kAlarmClassicSegs.data(), static_cast<uint16_t>(kAlarmClassicSegs.size()), SoundPriority::Alarm, true}},
+     {kAlarmClassicSegs.data(), static_cast<uint16_t>(kAlarmClassicSegs.size()), SoundPriority::Alarm, true, false, false}},
     {"chime",
-     {kAlarmChimeSegs.data(), static_cast<uint16_t>(kAlarmChimeSegs.size()), SoundPriority::Alarm, true}},
+     {kAlarmChimeSegs.data(), static_cast<uint16_t>(kAlarmChimeSegs.size()), SoundPriority::Alarm, true, true, true}},
     {"urgent",
-     {kAlarmUrgentSegs.data(), static_cast<uint16_t>(kAlarmUrgentSegs.size()), SoundPriority::Alarm, true}},
+     {kAlarmUrgentSegs.data(), static_cast<uint16_t>(kAlarmUrgentSegs.size()), SoundPriority::Alarm, true, false, false}},
     {"pacman",
-     {kPacmanCompiled.segments.data(), kPacmanCompiled.count, SoundPriority::Alarm, true}},
+     {kPacmanCompiled.segments.data(), kPacmanCompiled.count, SoundPriority::Alarm, true, true, true}},
     {"tetris",
-     {kTetrisCompiled.segments.data(), kTetrisCompiled.count, SoundPriority::Alarm, true}},
+     {kTetrisCompiled.segments.data(), kTetrisCompiled.count, SoundPriority::Alarm, true, true, true}},
     {"mario",
-     {kMarioCompiled.segments.data(), kMarioCompiled.count, SoundPriority::Alarm, true}},
+     {kMarioCompiled.segments.data(), kMarioCompiled.count, SoundPriority::Alarm, true, true, true}},
     {"mortalkombat",
-     {kMortalKombatCompiled.segments.data(), kMortalKombatCompiled.count, SoundPriority::Alarm, true}},
+     {kMortalKombatCompiled.segments.data(), kMortalKombatCompiled.count, SoundPriority::Alarm, true, true, true}},
 }};
 
 uint8_t clamp_alarm_index(uint8_t index) {

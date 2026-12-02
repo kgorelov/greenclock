@@ -275,7 +275,17 @@ void test_sounds_diagnostics() {
     cli.execute_line("set sound=mario", 120);
     assert(h.config.alarm_melody_index == 6);
     cli.execute_line("play 8", 130);
-    assert(h.piezo.active && h.piezo.last_freq == 880);
+    assert(h.piezo.active && h.piezo.last_freq >= 860 && h.piezo.last_freq <= 880);
+
+    cli.execute_line("set volume=20", 140);
+    assert(h.sound.volume_percent() == 20);
+    cli.execute_line("play 8", 150);
+    h.sound.process(150 + 20'000);
+    const uint8_t low_vol_duty = h.piezo.last_duty;
+    cli.execute_line("set volume=100", 30'000);
+    cli.execute_line("play 8", 30'100);
+    h.sound.process(30'100 + 20'000);
+    assert(h.piezo.last_duty > low_vol_duty);
 
     cli.execute_line("diag dc 150", 200);
     assert(h.piezo.active && h.piezo.last_duty == 100);
@@ -297,6 +307,44 @@ void test_sounds_diagnostics() {
     assert(h.piezo.active && h.piezo.last_freq == 1600);
 }
 
+void test_command_history() {
+    Harness h;
+    auto cli = h.make_cli();
+
+    // Push 12 distinct commands through interactive input; only the latest 10 are retained.
+    cli.execute_line("settings sounds", 10);
+    for (int i = 1; i <= 12; ++i) {
+        h.io.push_input("set volume=" + std::to_string(((i % 10) + 1) * 10) + "\n");
+        cli.process(static_cast<uint64_t>(100 + i));
+    }
+
+    // Consecutive duplicate should not consume a history slot.
+    h.io.push_input("set volume=30\n");
+    cli.process(200);
+
+    // Up arrow (ESC [ A) recalls the most recent command ("set volume=30").
+    h.io.push_input("\x1b[A\n");
+    cli.process(300);
+    assert(h.config.alarm_volume_percent == 30);
+
+    // Type a partial draft, press Up twice, then Down twice to restore draft,
+    // and verify SS3/ignored CSI sequences (ESC [ 3 ~) don't corrupt the line.
+    h.io.push_input("set volume=10\x1b[A\x1b[A\x1b[B\x1b[B\x1b[3~\n");
+    cli.process(400);
+    assert(h.config.alarm_volume_percent == 10);
+
+    // Walk all the way back (extra Up presses clamp cleanly at oldest retained entry).
+    std::string ups;
+    for (int i = 0; i < 12; ++i) {
+        ups += "\x1bOA";
+    }
+    ups += "\n";
+    h.io.push_input(ups);
+    cli.process(500);
+    // Retained 10 entries: i=4..12 plus "set volume=10" -> oldest is i=4 -> ((4%10)+1)*10 = 50.
+    assert(h.config.alarm_volume_percent == 50);
+}
+
 }  // namespace
 
 int main() {
@@ -304,6 +352,7 @@ int main() {
     test_directory_navigation_and_partial_commands();
     test_tab_autocompletion();
     test_sounds_diagnostics();
+    test_command_history();
 
     std::printf("All TtyCli tests passed.\n");
     return 0;

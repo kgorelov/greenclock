@@ -10,10 +10,26 @@ namespace services {
 class SoundEngine {
 public:
     static constexpr uint8_t kMaxSegmentTransitionsPerUpdate = 8;
-    // Empirically measured on Pico-Clock-Green GP14 active buzzer in Milestone 3:
-    // < 45% duty at 2.4 kHz drops below oscillation threshold; 100% is full DC loud.
-    static constexpr uint8_t kMinAudibleDutyPct = 48;
+    // Empirically measured on Pico-Clock-Green GP14 active buzzer:
+    // Turn-on pulse threshold is ~195 us (47% at 2400 Hz, 18% at 880 Hz);
+    // 100% is full DC loud.
+    static constexpr uint16_t kMinPulseWidthUs = 195;
+    static constexpr uint8_t kMinAudibleDutyPct = 12;
     static constexpr uint8_t kMaxAudibleDutyPct = 100;
+
+    static constexpr uint8_t min_audible_duty_for_freq(uint32_t freq_hz) {
+        if (freq_hz == 0) {
+            return kMinAudibleDutyPct;
+        }
+        const uint32_t pct = (static_cast<uint32_t>(kMinPulseWidthUs) * freq_hz + 9999u) / 10000u;
+        if (pct < kMinAudibleDutyPct) {
+            return kMinAudibleDutyPct;
+        }
+        if (pct > 48u) {
+            return 48u;
+        }
+        return static_cast<uint8_t>(pct);
+    }
 
     explicit SoundEngine(drivers::IPiezoDriver& driver);
 
@@ -34,7 +50,8 @@ public:
     }
 
 private:
-    uint8_t compute_drive_duty(uint8_t nominal_duty_percent,
+    uint8_t compute_drive_duty(uint32_t freq_hz,
+                               uint8_t nominal_duty_percent,
                                uint8_t volume_percent,
                                uint16_t env_q8,
                                uint64_t elapsed_us) const;
@@ -46,7 +63,7 @@ private:
     uint8_t volume_percent_ = 100;
     bool loop_ = false;
     bool active_ = false;
-    EnvelopeMode envelope_mode_ = EnvelopeMode::None;
+    EnvelopeMode envelope_mode_ = EnvelopeMode::DutyRamp;
 };
 
 }  // namespace services
