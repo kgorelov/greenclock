@@ -36,6 +36,7 @@ public:
     void play_click(uint64_t now_us) { play_ui_tick(now_us); }
 
     // System & Alarm sounds
+    void play_volume_sample(uint64_t now_us);
     void play_hourly_chime(uint64_t now_us);
     void play_melody_preview(uint8_t index, uint64_t now_us);
     void play_alarm(uint64_t now_us);

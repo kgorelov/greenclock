@@ -87,7 +87,7 @@ void test_config_v2_defaults_roundtrip_and_validation() {
     in.temp_unit = TempUnit::Fahrenheit;
     in.time_format = TimeFormat::Hour12;
     in.alarm_volume_percent = 90;
-    in.alarm_melody_index = 3;
+    in.alarm_melody_index = 7;
     in.alarm0.enabled = true;
     in.alarm0.hour = 6;
     in.alarm0.minute = 45;
@@ -124,7 +124,7 @@ void test_config_v2_defaults_roundtrip_and_validation() {
 
     // Invalid melody index -> must fail.
     AppConfig bad_melody = in;
-    bad_melody.alarm_melody_index = 4;
+    bad_melody.alarm_melody_index = 8;
     serialize_config(bad_melody, page);
     assert(!deserialize_config(page.data(), page.size(), out));
 

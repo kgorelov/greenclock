@@ -267,6 +267,15 @@ void test_sounds_diagnostics() {
     cli.execute_line("list", 110);
     assert(h.io.tx.find("gentle") != std::string::npos);
     assert(h.io.tx.find("urgent") != std::string::npos);
+    assert(h.io.tx.find("pacman") != std::string::npos);
+    assert(h.io.tx.find("tetris") != std::string::npos);
+    assert(h.io.tx.find("mario") != std::string::npos);
+    assert(h.io.tx.find("mortalkombat") != std::string::npos);
+
+    cli.execute_line("set sound=mario", 120);
+    assert(h.config.alarm_melody_index == 6);
+    cli.execute_line("play 8", 130);
+    assert(h.piezo.active && h.piezo.last_freq == 880);
 
     cli.execute_line("diag dc 150", 200);
     assert(h.piezo.active && h.piezo.last_duty == 100);

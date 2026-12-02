@@ -114,7 +114,7 @@ bool deserialize_config(const uint8_t* data, size_t len, AppConfig& out) {
         rec.temp_unit > static_cast<uint8_t>(TempUnit::Fahrenheit) ||
         rec.time_format > static_cast<uint8_t>(TimeFormat::Hour12) ||
         !is_valid_step_percent(rec.alarm_volume_percent) ||
-        rec.alarm_melody_index > 3 ||
+        rec.alarm_melody_index >= SoundService::kAlarmPatternCount ||
         rec.alarm_enabled > 1 ||
         rec.alarm_hour > 23 ||
         rec.alarm_minute > 59 ||

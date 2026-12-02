@@ -98,6 +98,19 @@ void test_melodies_volume_and_hourly_chime() {
     assert(std::strcmp(SoundService::melody_name(1), "classic") == 0);
     assert(std::strcmp(SoundService::melody_name(2), "chime") == 0);
     assert(std::strcmp(SoundService::melody_name(3), "urgent") == 0);
+    assert(std::strcmp(SoundService::melody_name(4), "pacman") == 0);
+    assert(std::strcmp(SoundService::melody_name(5), "tetris") == 0);
+    assert(std::strcmp(SoundService::melody_name(6), "mario") == 0);
+    assert(std::strcmp(SoundService::melody_name(7), "mortalkombat") == 0);
+
+    // UI mute policy blocks semantic UI cues when muted.
+    sound.set_ui_muted(true);
+    sound.play_ui_navigate(50'000);
+    assert(!piezo.active);
+    sound.set_ui_muted(false);
+    sound.play_ui_confirm(55'000);
+    assert(piezo.active && sound.active_priority() == SoundPriority::Ui);
+    sound.stop_all();
 
     AlarmService alarms(sound);
     alarms.set_hourly_chime_enabled(true);

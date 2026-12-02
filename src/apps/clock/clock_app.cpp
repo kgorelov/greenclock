@@ -125,6 +125,7 @@ void ClockApp::handle_view_event(const drivers::ButtonEvent& event) {
         const uint8_t next = static_cast<uint8_t>((static_cast<uint8_t>(screen_) + 1u) % kScreenCount);
         screen_ = static_cast<Screen>(next);
         history_show_value_ = false;
+        sound_service_.play_ui_navigate(event.timestamp_us);
         dirty_ = true;
         return;
     }
@@ -133,11 +134,15 @@ void ClockApp::handle_view_event(const drivers::ButtonEvent& event) {
         const uint8_t prev = static_cast<uint8_t>((static_cast<uint8_t>(screen_) + kScreenCount - 1u) % kScreenCount);
         screen_ = static_cast<Screen>(prev);
         history_show_value_ = false;
+        sound_service_.play_ui_navigate(event.timestamp_us);
         dirty_ = true;
         return;
     }
 
     if (event.button == drivers::Button::Back && event.type == drivers::ButtonEventType::LongPress) {
+        if (screen_ != Screen::Clock) {
+            sound_service_.play_ui_navigate(event.timestamp_us);
+        }
         screen_ = Screen::Clock;
         history_show_value_ = false;
         dirty_ = true;
@@ -147,12 +152,15 @@ void ClockApp::handle_view_event(const drivers::ButtonEvent& event) {
     if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::Click) {
         switch (screen_) {
             case Screen::Clock:
+                sound_service_.play_ui_tick(event.timestamp_us);
                 enter_edit_time(event.timestamp_us);
                 break;
             case Screen::Alarm:
+                sound_service_.play_ui_tick(event.timestamp_us);
                 enter_edit_alarm(event.timestamp_us);
                 break;
             case Screen::Date:
+                sound_service_.play_ui_tick(event.timestamp_us);
                 enter_edit_date(event.timestamp_us);
                 break;
             case Screen::Temperature:
@@ -160,14 +168,17 @@ void ClockApp::handle_view_event(const drivers::ButtonEvent& event) {
                                         ? services::TempUnit::Fahrenheit
                                         : services::TempUnit::Celsius;
                 config_service_.save_if_changed(config_);
+                sound_service_.play_ui_confirm(event.timestamp_us);
                 dirty_ = true;
                 break;
             case Screen::TempHistory:
                 history_show_value_ = !history_show_value_;
                 history_value_expire_us_ = event.timestamp_us + kHistoryValueDurationUs;
+                sound_service_.play_ui_tick(event.timestamp_us);
                 dirty_ = true;
                 break;
             case Screen::Settings:
+                sound_service_.play_ui_tick(event.timestamp_us);
                 enter_settings_list(event.timestamp_us);
                 break;
         }
@@ -177,21 +188,25 @@ void ClockApp::handle_view_event(const drivers::ButtonEvent& event) {
 void ClockApp::handle_edit_time_event(const drivers::ButtonEvent& event) {
     if (event.button == drivers::Button::Back && event.type == drivers::ButtonEventType::LongPress) {
         mode_ = Mode::View;
+        sound_service_.play_ui_reject(event.timestamp_us);
         dirty_ = true;
         return;
     }
     if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::LongPress) {
         commit_time();
         mode_ = Mode::View;
+        sound_service_.play_ui_confirm(event.timestamp_us);
         dirty_ = true;
         return;
     }
     if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::Click) {
         if (time_field_ == TimeField::Hour) {
             time_field_ = TimeField::Minute;
+            sound_service_.play_ui_tick(event.timestamp_us);
         } else {
             commit_time();
             mode_ = Mode::View;
+            sound_service_.play_ui_confirm(event.timestamp_us);
         }
         dirty_ = true;
         return;
@@ -199,10 +214,12 @@ void ClockApp::handle_edit_time_event(const drivers::ButtonEvent& event) {
     if (event.button == drivers::Button::Next &&
         (event.type == drivers::ButtonEventType::Click || event.type == drivers::ButtonEventType::Repeat)) {
         adjust_time_field(+1);
+        sound_service_.play_ui_tick(event.timestamp_us);
         dirty_ = true;
     } else if (event.button == drivers::Button::Back &&
                (event.type == drivers::ButtonEventType::Click || event.type == drivers::ButtonEventType::Repeat)) {
         adjust_time_field(-1);
+        sound_service_.play_ui_tick(event.timestamp_us);
         dirty_ = true;
     }
 }
@@ -210,12 +227,14 @@ void ClockApp::handle_edit_time_event(const drivers::ButtonEvent& event) {
 void ClockApp::handle_edit_alarm_event(const drivers::ButtonEvent& event) {
     if (event.button == drivers::Button::Back && event.type == drivers::ButtonEventType::LongPress) {
         mode_ = Mode::View;
+        sound_service_.play_ui_reject(event.timestamp_us);
         dirty_ = true;
         return;
     }
     if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::LongPress) {
         commit_alarm();
         mode_ = Mode::View;
+        sound_service_.play_ui_confirm(event.timestamp_us);
         dirty_ = true;
         return;
     }
@@ -225,19 +244,24 @@ void ClockApp::handle_edit_alarm_event(const drivers::ButtonEvent& event) {
                 if (!draft_alarm_.enabled) {
                     commit_alarm();
                     mode_ = Mode::View;
+                    sound_service_.play_ui_confirm(event.timestamp_us);
                 } else {
                     alarm_field_ = AlarmField::Hour;
+                    sound_service_.play_ui_tick(event.timestamp_us);
                 }
                 break;
             case AlarmField::Hour:
                 alarm_field_ = AlarmField::Minute;
+                sound_service_.play_ui_tick(event.timestamp_us);
                 break;
             case AlarmField::Minute:
                 alarm_field_ = AlarmField::Days;
+                sound_service_.play_ui_tick(event.timestamp_us);
                 break;
             case AlarmField::Days:
                 commit_alarm();
                 mode_ = Mode::View;
+                sound_service_.play_ui_confirm(event.timestamp_us);
                 break;
         }
         dirty_ = true;
@@ -246,10 +270,12 @@ void ClockApp::handle_edit_alarm_event(const drivers::ButtonEvent& event) {
     if (event.button == drivers::Button::Next &&
         (event.type == drivers::ButtonEventType::Click || event.type == drivers::ButtonEventType::Repeat)) {
         adjust_alarm_field(+1);
+        sound_service_.play_ui_tick(event.timestamp_us);
         dirty_ = true;
     } else if (event.button == drivers::Button::Back &&
                (event.type == drivers::ButtonEventType::Click || event.type == drivers::ButtonEventType::Repeat)) {
         adjust_alarm_field(-1);
+        sound_service_.play_ui_tick(event.timestamp_us);
         dirty_ = true;
     }
 }
@@ -257,23 +283,28 @@ void ClockApp::handle_edit_alarm_event(const drivers::ButtonEvent& event) {
 void ClockApp::handle_edit_date_event(const drivers::ButtonEvent& event) {
     if (event.button == drivers::Button::Back && event.type == drivers::ButtonEventType::LongPress) {
         mode_ = Mode::View;
+        sound_service_.play_ui_reject(event.timestamp_us);
         dirty_ = true;
         return;
     }
     if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::LongPress) {
         commit_date();
         mode_ = Mode::View;
+        sound_service_.play_ui_confirm(event.timestamp_us);
         dirty_ = true;
         return;
     }
     if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::Click) {
         if (date_field_ == DateField::Year) {
             date_field_ = DateField::Month;
+            sound_service_.play_ui_tick(event.timestamp_us);
         } else if (date_field_ == DateField::Month) {
             date_field_ = DateField::Day;
+            sound_service_.play_ui_tick(event.timestamp_us);
         } else {
             commit_date();
             mode_ = Mode::View;
+            sound_service_.play_ui_confirm(event.timestamp_us);
         }
         dirty_ = true;
         return;
@@ -281,10 +312,12 @@ void ClockApp::handle_edit_date_event(const drivers::ButtonEvent& event) {
     if (event.button == drivers::Button::Next &&
         (event.type == drivers::ButtonEventType::Click || event.type == drivers::ButtonEventType::Repeat)) {
         adjust_date_field(+1);
+        sound_service_.play_ui_tick(event.timestamp_us);
         dirty_ = true;
     } else if (event.button == drivers::Button::Back &&
                (event.type == drivers::ButtonEventType::Click || event.type == drivers::ButtonEventType::Repeat)) {
         adjust_date_field(-1);
+        sound_service_.play_ui_tick(event.timestamp_us);
         dirty_ = true;
     }
 }
@@ -292,12 +325,14 @@ void ClockApp::handle_edit_date_event(const drivers::ButtonEvent& event) {
 void ClockApp::handle_settings_list_event(const drivers::ButtonEvent& event) {
     if (event.button == drivers::Button::Back && event.type == drivers::ButtonEventType::LongPress) {
         mode_ = Mode::View;
+        sound_service_.play_ui_navigate(event.timestamp_us);
         dirty_ = true;
         return;
     }
     if (event.button == drivers::Button::Next && event.type == drivers::ButtonEventType::Click) {
         const uint8_t next = static_cast<uint8_t>((static_cast<uint8_t>(setting_item_) + 1u) % kSettingCount);
         setting_item_ = static_cast<SettingItem>(next);
+        sound_service_.play_ui_navigate(event.timestamp_us);
         dirty_ = true;
         return;
     }
@@ -305,10 +340,12 @@ void ClockApp::handle_settings_list_event(const drivers::ButtonEvent& event) {
         const uint8_t prev =
             static_cast<uint8_t>((static_cast<uint8_t>(setting_item_) + kSettingCount - 1u) % kSettingCount);
         setting_item_ = static_cast<SettingItem>(prev);
+        sound_service_.play_ui_navigate(event.timestamp_us);
         dirty_ = true;
         return;
     }
     if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::Click) {
+        sound_service_.play_ui_tick(event.timestamp_us);
         enter_edit_setting(event.timestamp_us);
     }
 }
@@ -317,12 +354,14 @@ void ClockApp::handle_edit_setting_event(const drivers::ButtonEvent& event) {
     if (event.button == drivers::Button::Back && event.type == drivers::ButtonEventType::LongPress) {
         cancel_setting();
         mode_ = Mode::SettingsList;
+        sound_service_.play_ui_reject(event.timestamp_us);
         dirty_ = true;
         return;
     }
     if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::LongPress) {
         commit_setting();
         mode_ = Mode::SettingsList;
+        sound_service_.play_ui_confirm(event.timestamp_us);
         dirty_ = true;
         return;
     }
@@ -330,27 +369,32 @@ void ClockApp::handle_edit_setting_event(const drivers::ButtonEvent& event) {
         if (setting_item_ == SettingItem::NightMode && draft_cfg_.night_mode.enabled) {
             if (night_field_ == NightEditField::Enabled) {
                 night_field_ = NightEditField::StartHour;
+                sound_service_.play_ui_tick(event.timestamp_us);
                 dirty_ = true;
                 return;
             }
             if (night_field_ == NightEditField::StartHour) {
                 night_field_ = NightEditField::StartMinute;
+                sound_service_.play_ui_tick(event.timestamp_us);
                 dirty_ = true;
                 return;
             }
             if (night_field_ == NightEditField::StartMinute) {
                 night_field_ = NightEditField::EndHour;
+                sound_service_.play_ui_tick(event.timestamp_us);
                 dirty_ = true;
                 return;
             }
             if (night_field_ == NightEditField::EndHour) {
                 night_field_ = NightEditField::EndMinute;
+                sound_service_.play_ui_tick(event.timestamp_us);
                 dirty_ = true;
                 return;
             }
         }
         commit_setting();
         mode_ = Mode::SettingsList;
+        sound_service_.play_ui_confirm(event.timestamp_us);
         dirty_ = true;
         return;
     }
@@ -893,9 +937,12 @@ void ClockApp::adjust_setting_value(int delta, uint64_t now_us) {
     switch (setting_item_) {
         case SettingItem::ButtonSounds:
             draft_cfg_.button_sound_enabled = !draft_cfg_.button_sound_enabled;
+            sound_service_.set_ui_muted(!draft_cfg_.button_sound_enabled || night_mode_service_.is_quiet_active());
+            sound_service_.play_ui_tick(now_us);
             break;
         case SettingItem::HourlyBell:
             draft_cfg_.hourly_chime_enabled = !draft_cfg_.hourly_chime_enabled;
+            sound_service_.play_ui_tick(now_us);
             break;
         case SettingItem::Brightness: {
             // 11 states: 0 = Auto, 1..10 = 10%..100%
@@ -910,6 +957,7 @@ void ClockApp::adjust_setting_value(int delta, uint64_t now_us) {
             } else {
                 brightness_service_.set_mode(services::BrightnessMode::Auto);
             }
+            sound_service_.play_ui_tick(now_us);
             break;
         }
         case SettingItem::NightMode:
@@ -934,17 +982,19 @@ void ClockApp::adjust_setting_value(int delta, uint64_t now_us) {
                         static_cast<uint8_t>(wrap_range(draft_cfg_.night_mode.end_minute + delta, 0, 59));
                     break;
             }
+            sound_service_.play_ui_tick(now_us);
             break;
         case SettingItem::TempUnit:
             draft_cfg_.temp_unit = (draft_cfg_.temp_unit == services::TempUnit::Celsius)
                                        ? services::TempUnit::Fahrenheit
                                        : services::TempUnit::Celsius;
+            sound_service_.play_ui_tick(now_us);
             break;
         case SettingItem::AlarmVolume:
             draft_cfg_.alarm_volume_percent =
                 static_cast<uint8_t>(wrap_range(static_cast<int>(draft_cfg_.alarm_volume_percent) + delta * 10, 10, 100));
             sound_service_.set_volume_percent(draft_cfg_.alarm_volume_percent);
-            sound_service_.play_click(now_us);
+            sound_service_.play_volume_sample(now_us);
             break;
         case SettingItem::AlarmSound:
             draft_cfg_.alarm_melody_index = static_cast<uint8_t>(
@@ -957,6 +1007,7 @@ void ClockApp::adjust_setting_value(int delta, uint64_t now_us) {
             draft_cfg_.time_format = (draft_cfg_.time_format == services::TimeFormat::Hour24)
                                          ? services::TimeFormat::Hour12
                                          : services::TimeFormat::Hour24;
+            sound_service_.play_ui_tick(now_us);
             break;
     }
 }
@@ -995,7 +1046,9 @@ void ClockApp::commit_alarm() {
 }
 
 void ClockApp::commit_setting() {
-    sound_service_.stop_all();
+    if (sound_service_.active_priority() == services::SoundPriority::Preview) {
+        sound_service_.stop_all();
+    }
     draft_cfg_.brightness_mode = draft_brightness_is_auto_
                                      ? services::BrightnessMode::Auto
                                      : services::BrightnessMode::Manual;
@@ -1006,7 +1059,9 @@ void ClockApp::commit_setting() {
 }
 
 void ClockApp::cancel_setting() {
-    sound_service_.stop_all();
+    if (sound_service_.active_priority() == services::SoundPriority::Preview) {
+        sound_service_.stop_all();
+    }
     apply_config_to_services();
 }
 
@@ -1015,6 +1070,7 @@ void ClockApp::apply_config_to_services() {
     brightness_service_.set_manual_level(services::brightness_percent_to_level(config_.brightness_percent));
     sound_service_.set_volume_percent(config_.alarm_volume_percent);
     sound_service_.set_alarm_melody(config_.alarm_melody_index);
+    sound_service_.set_ui_muted(!config_.button_sound_enabled || night_mode_service_.is_quiet_active());
     alarm_service_.set_hourly_chime_enabled(config_.hourly_chime_enabled);
     alarm_service_.set_alarm(0, config_.alarm0);
     night_mode_service_.set_config(config_.night_mode);

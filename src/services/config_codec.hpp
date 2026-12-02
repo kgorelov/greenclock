@@ -36,7 +36,7 @@ struct AppConfig {
     TempUnit temp_unit = TempUnit::Celsius;
     TimeFormat time_format = TimeFormat::Hour24;
     uint8_t alarm_volume_percent = 80;  // 10..100 in steps of 10
-    uint8_t alarm_melody_index = 0;     // 0..3
+    uint8_t alarm_melody_index = 0;     // 0..7 (1..4 classic, 5..8 melodies)
     Alarm alarm0{};
 };
 

@@ -38,7 +38,12 @@ struct FieldSpec {
 
 constexpr const char* kValuesOnOff[] = {"on", "off"};
 constexpr const char* kValuesFormat[] = {"24", "12", "am/pm"};
-constexpr const char* kValuesSound[] = {"1", "2", "3", "4", "gentle", "classic", "chime", "urgent"};
+constexpr const char* kValuesSound[] = {
+    "1", "2", "3", "4", "5", "6", "7", "8",
+    "gentle", "classic", "chime", "urgent",
+    "pacman", "tetris", "mario", "mortalkombat",
+};
+constexpr size_t kValuesSoundCount = sizeof(kValuesSound) / sizeof(kValuesSound[0]);
 constexpr const char* kValuesDiagSubcmds[] = {"dc", "tone", "burst", "sweep", "env", "suite"};
 constexpr const char* kValuesDiagEnv[] = {"none", "duty", "burst"};
 constexpr const char* kValuesDiagSuite[] = {"freq", "duty", "burst", "move"};
@@ -107,7 +112,7 @@ constexpr FieldSpec kFields[] = {
 
     {DirId::Alarm, "enabled", true, kValuesOnOff, 2},
     {DirId::Alarm, "time", true, nullptr, 0},
-    {DirId::Alarm, "sound", true, kValuesSound, 8},
+    {DirId::Alarm, "sound", true, kValuesSound, kValuesSoundCount},
     {DirId::Alarm, "days", true, kValuesDays, 3},
 
     {DirId::Date, "date", true, nullptr, 0},
@@ -122,7 +127,7 @@ constexpr FieldSpec kFields[] = {
     {DirId::SettingsButtonSounds, "enabled", true, kValuesOnOff, 2},
 
     {DirId::SettingsSounds, "volume", true, kValuesPercent, 10},
-    {DirId::SettingsSounds, "sound", true, kValuesSound, 8},
+    {DirId::SettingsSounds, "sound", true, kValuesSound, kValuesSoundCount},
 
     {DirId::SettingsNightMode, "enabled", true, kValuesOnOff, 2},
     {DirId::SettingsNightMode, "start", true, nullptr, 0},
@@ -1472,7 +1477,7 @@ void TtyCli::cmd_sounds_action(const char* cmd, int argc, const char* const* arg
     }
     if (eq_ci(cmd, "play")) {
         if (argc < 1) {
-            ctx_.io.write_str("Usage: play <1..4|name>\r\n");
+            ctx_.io.write_str("Usage: play <1..8|name>\r\n");
             return;
         }
         uint8_t mel = 0;

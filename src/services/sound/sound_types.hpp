@@ -35,7 +35,7 @@ struct SoundSegment {
 
 struct SoundPattern {
     const SoundSegment* segments = nullptr;
-    uint8_t segment_count = 0;
+    uint16_t segment_count = 0;
     SoundPriority priority = SoundPriority::Ui;
     bool allow_same_priority_replace = true;
 };

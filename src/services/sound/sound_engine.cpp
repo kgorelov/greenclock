@@ -10,7 +10,7 @@ bool has_positive_duration(const SoundPattern& pattern) {
     if (pattern.segments == nullptr || pattern.segment_count == 0) {
         return false;
     }
-    for (uint8_t i = 0; i < pattern.segment_count; ++i) {
+    for (uint16_t i = 0; i < pattern.segment_count; ++i) {
         if (pattern.segments[i].duration_ms > 0) {
             return true;
         }

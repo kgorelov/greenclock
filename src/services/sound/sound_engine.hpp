@@ -41,7 +41,7 @@ private:
 
     drivers::IPiezoDriver& driver_;
     SoundPattern current_pattern_{};
-    uint8_t segment_index_ = 0;
+    uint16_t segment_index_ = 0;
     uint64_t segment_start_us_ = 0;
     uint8_t volume_percent_ = 100;
     bool loop_ = false;

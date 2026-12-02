@@ -105,6 +105,7 @@ int main() {
     drivers::DateTime init_dt{};
     const bool init_valid = clock_service.get_time(init_dt);
     night_mode_service.process(init_valid ? &init_dt : nullptr, time_us_64());
+    sound_service.set_ui_muted(!app_config.button_sound_enabled || night_mode_service.is_quiet_active());
     const auto init_night_state = night_mode_service.is_screen_blanked()
                                       ? services::NightBrightnessState::Blanked
                                       : (night_mode_service.is_screen_dimmed_wake()
@@ -147,6 +148,7 @@ int main() {
 
     bool led_on = false;
     bool was_usb_connected = false;
+    uint8_t swallowed_buttons_mask = 0;
     uint64_t last_led_toggle_us = time_us_64();
 
     while (true) {
@@ -163,19 +165,26 @@ int main() {
             tty_cli.process(now_us);
         }
 
+        sound_service.set_ui_muted(!app_config.button_sound_enabled || night_mode_service.is_quiet_active());
+
         buttons.poll(now_us);
         drivers::ButtonEvent event{};
         while (buttons.pop_event(event)) {
+            const uint8_t btn_bit = static_cast<uint8_t>(1u << static_cast<uint8_t>(event.button));
+            if ((swallowed_buttons_mask & btn_bit) != 0) {
+                if (event.type == drivers::ButtonEventType::Release) {
+                    swallowed_buttons_mask = static_cast<uint8_t>(swallowed_buttons_mask & ~btn_bit);
+                }
+                continue;
+            }
             if (alarm_service.is_ringing() && event.type == drivers::ButtonEventType::Press) {
                 alarm_service.dismiss();
+                swallowed_buttons_mask = static_cast<uint8_t>(swallowed_buttons_mask | btn_bit);
                 continue;
             }
             if (event.type == drivers::ButtonEventType::Press && night_mode_service.wake_on_button(now_us)) {
+                swallowed_buttons_mask = static_cast<uint8_t>(swallowed_buttons_mask | btn_bit);
                 continue;
-            }
-            if (app_config.button_sound_enabled && !night_mode_service.is_quiet_active() &&
-                event.type == drivers::ButtonEventType::Press) {
-                sound_service.play_click(now_us);
             }
             app_manager.handle_event(event);
         }

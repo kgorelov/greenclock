@@ -71,6 +71,10 @@ void SoundService::play_ui_reject(uint64_t now_us) {
     }
 }
 
+void SoundService::play_volume_sample(uint64_t now_us) {
+    engine_.request(sound_patterns::volume_sample(), false, volume_percent_, now_us);
+}
+
 void SoundService::play_hourly_chime(uint64_t now_us) {
     engine_.request(sound_patterns::hourly_chime(), false, volume_percent_, now_us);
 }
