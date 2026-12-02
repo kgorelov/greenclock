@@ -13,7 +13,7 @@ namespace board {
 // Ordered top-to-bottom on the Waveshare Pico-Clock-Green right edge:
 inline constexpr uint32_t kPinButtonBack = 2;     // GP2  - K0 / Back / Cancel
 inline constexpr uint32_t kPinButtonNext = 17;    // GP17 - K1 / Next
-inline constexpr uint32_t kPinButtonSelect = 15;  // GP15 - K2 / Select / Save
+inline constexpr uint32_t kPinButtonSelect = 15;  // GP15 - K2 / Select / Save (GPIO_FUNC_SIO; shares Slice 7 / PWM7_B)
 inline constexpr bool kButtonActiveLow = true;
 
 // 8x24 LED Matrix shift registers & 3-to-8 row multiplexer
@@ -41,7 +41,10 @@ inline constexpr uint32_t kPinRtcSqw = 3;       // GP3 - SQW / INT (optional, 0R
 inline constexpr uint8_t kRtcI2cAddress = 0x68;
 inline constexpr uint32_t kRtcI2cBaudrateHz = 100'000;
 
-// Active piezo buzzer (active-high: 1 = sound ON, 0 = OFF)
+// Onboard piezo buzzer (~2.4 kHz nominal; passive vs. active characterised in Milestone 3).
+// Driven via PWM Slice 7 Channel A (GP14 = PWM7_A) and forced LOW via GPIO_FUNC_SIO when silent.
+// GP15 (kPinButtonSelect) shares Slice 7 (PWM7_B) strictly as a GPIO_FUNC_SIO input, giving
+// PwmPiezoDriver exclusive ownership of PWM Slice 7 (DisplayMatrix OE uses Slice 6 on GP13).
 inline constexpr uint32_t kPinBuzzer = 14;      // GP14 - PWM7_A / GPIO
 
 // Analogue inputs (ADC)

@@ -25,6 +25,7 @@ add_executable(pico_clock_green
     src/drivers/button_state_machine.cpp
     src/drivers/buttons.cpp
     src/drivers/buzzer.cpp
+    src/drivers/pwm_piezo_driver.cpp
     src/drivers/light_sensor.cpp
     src/drivers/ds3231_codec.cpp
     src/drivers/ds3231.cpp
@@ -61,6 +62,7 @@ target_compile_options(pico_clock_green PRIVATE
 
 target_link_libraries(pico_clock_green
     pico_stdlib
+    hardware_clocks
     hardware_spi
     hardware_pwm
     hardware_i2c
