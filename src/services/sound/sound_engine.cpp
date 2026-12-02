@@ -1,0 +1,190 @@
+#include "services/sound/sound_engine.hpp"
+
+#include <algorithm>
+
+namespace services {
+
+namespace {
+
+bool has_positive_duration(const SoundPattern& pattern) {
+    if (pattern.segments == nullptr || pattern.segment_count == 0) {
+        return false;
+    }
+    for (uint8_t i = 0; i < pattern.segment_count; ++i) {
+        if (pattern.segments[i].duration_ms > 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+uint16_t compute_envelope_q8(const SoundSegment& seg,
+                             uint64_t elapsed_us,
+                             uint64_t duration_us) {
+    uint16_t env_q8 = 256;
+    const uint64_t attack_us = static_cast<uint64_t>(seg.attack_ms) * 1000ULL;
+    const uint64_t release_us = static_cast<uint64_t>(seg.release_ms) * 1000ULL;
+
+    if (attack_us > 0 && elapsed_us < attack_us) {
+        env_q8 = static_cast<uint16_t>((elapsed_us * 256ULL) / attack_us);
+    }
+    if (release_us > 0 && duration_us > elapsed_us) {
+        const uint64_t remaining_us = duration_us - elapsed_us;
+        if (remaining_us < release_us) {
+            const uint16_t release_q8 = static_cast<uint16_t>((remaining_us * 256ULL) / release_us);
+            env_q8 = std::min(env_q8, release_q8);
+        }
+    }
+    return env_q8;
+}
+
+}  // namespace
+
+SoundEngine::SoundEngine(drivers::IPiezoDriver& driver) : driver_(driver) {}
+
+bool SoundEngine::request(const SoundPattern& pattern,
+                          bool loop,
+                          uint8_t volume_percent,
+                          uint64_t now_us) {
+    if (pattern.priority == SoundPriority::None || !has_positive_duration(pattern)) {
+        if (!active_) {
+            driver_.silence();
+        }
+        return false;
+    }
+
+    if (active_) {
+        const uint8_t incoming_prio = static_cast<uint8_t>(pattern.priority);
+        const uint8_t active_prio = static_cast<uint8_t>(current_pattern_.priority);
+        if (incoming_prio < active_prio) {
+            return false;
+        }
+        if (incoming_prio == active_prio && !pattern.allow_same_priority_replace) {
+            return false;
+        }
+    }
+
+    current_pattern_ = pattern;
+    loop_ = loop;
+    volume_percent_ = std::min<uint8_t>(volume_percent, 100);
+    segment_index_ = 0;
+    segment_start_us_ = now_us;
+    active_ = true;
+
+    process(now_us);
+    return true;
+}
+
+void SoundEngine::process(uint64_t now_us) {
+    if (!active_) {
+        return;
+    }
+    if (current_pattern_.segments == nullptr || current_pattern_.segment_count == 0) {
+        stop();
+        return;
+    }
+
+    uint8_t transitions = 0;
+    while (transitions < kMaxSegmentTransitionsPerUpdate) {
+        const SoundSegment& seg = current_pattern_.segments[segment_index_];
+        const uint64_t duration_us = static_cast<uint64_t>(seg.duration_ms) * 1000ULL;
+        const uint64_t elapsed_us = (now_us >= segment_start_us_) ? (now_us - segment_start_us_) : 0ULL;
+
+        if (elapsed_us < duration_us) {
+            break;
+        }
+
+        segment_start_us_ += duration_us;
+        ++segment_index_;
+        ++transitions;
+
+        if (segment_index_ >= current_pattern_.segment_count) {
+            if (!loop_) {
+                stop();
+                return;
+            }
+            segment_index_ = 0;
+        }
+    }
+
+    if (transitions >= kMaxSegmentTransitionsPerUpdate && now_us > segment_start_us_) {
+        // Bound catch-up work after long stalls (e.g. flash erase) so we don't fast-forward
+        // through many loops on subsequent 1 ms ticks.
+        segment_start_us_ = now_us;
+    }
+
+    const SoundSegment& seg = current_pattern_.segments[segment_index_];
+    if (seg.type == SegmentType::Silence || seg.duty_percent == 0 || volume_percent_ == 0) {
+        driver_.silence();
+        return;
+    }
+
+    const uint64_t duration_us = static_cast<uint64_t>(seg.duration_ms) * 1000ULL;
+    const uint64_t elapsed_us = (now_us >= segment_start_us_) ? (now_us - segment_start_us_) : 0ULL;
+
+    uint32_t freq_hz = seg.frequency_start_hz;
+    if (seg.frequency_end_hz != seg.frequency_start_hz && duration_us > 0) {
+        const int32_t df = static_cast<int32_t>(seg.frequency_end_hz) -
+                           static_cast<int32_t>(seg.frequency_start_hz);
+        const int32_t delta = static_cast<int32_t>(
+            (static_cast<int64_t>(df) * static_cast<int64_t>(elapsed_us)) /
+            static_cast<int64_t>(duration_us));
+        freq_hz = static_cast<uint32_t>(static_cast<int32_t>(seg.frequency_start_hz) + delta);
+    }
+
+    const uint16_t env_q8 = compute_envelope_q8(seg, elapsed_us, duration_us);
+    const uint8_t duty = compute_drive_duty(seg.duty_percent, volume_percent_, env_q8, elapsed_us);
+    if (duty == 0) {
+        driver_.silence();
+    } else {
+        driver_.set_tone(freq_hz, duty);
+    }
+}
+
+void SoundEngine::stop() {
+    driver_.silence();
+    active_ = false;
+    loop_ = false;
+    segment_index_ = 0;
+    segment_start_us_ = 0;
+    current_pattern_ = SoundPattern{};
+}
+
+uint8_t SoundEngine::compute_drive_duty(uint8_t nominal_duty_percent,
+                                        uint8_t volume_percent,
+                                        uint16_t env_q8,
+                                        uint64_t elapsed_us) const {
+    if (nominal_duty_percent == 0 || volume_percent == 0) {
+        return 0;
+    }
+
+    const uint8_t capped_nominal = std::min<uint8_t>(nominal_duty_percent, 100);
+    uint32_t target_duty =
+        (static_cast<uint32_t>(capped_nominal) * static_cast<uint32_t>(volume_percent) + 50u) / 100u;
+    if (target_duty == 0) {
+        target_duty = 1;
+    }
+
+    // Provisional envelope modes; Milestone 4 calibrates [duty_floor .. duty_ceiling] on hardware.
+    switch (envelope_mode_) {
+        case EnvelopeMode::None:
+            return static_cast<uint8_t>(target_duty);
+        case EnvelopeMode::DutyRamp: {
+            const uint32_t scaled = (target_duty * static_cast<uint32_t>(env_q8) + 128u) / 256u;
+            return static_cast<uint8_t>(std::max<uint32_t>(1u, scaled));
+        }
+        case EnvelopeMode::BurstGate: {
+            if (env_q8 < 256u) {
+                const uint32_t gate_phase_ms = static_cast<uint32_t>((elapsed_us / 1000ULL) % 4ULL);
+                const uint32_t threshold = (static_cast<uint32_t>(env_q8) * 4u + 128u) / 256u;
+                if (gate_phase_ms >= threshold) {
+                    return 0;
+                }
+            }
+            return static_cast<uint8_t>(target_duty);
+        }
+    }
+    return static_cast<uint8_t>(target_duty);
+}
+
+}  // namespace services

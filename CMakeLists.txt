@@ -30,6 +30,7 @@ add_executable(pico_clock_green
     src/drivers/ds3231_codec.cpp
     src/drivers/ds3231.cpp
     src/services/clock_service.cpp
+    src/services/sound/sound_engine.cpp
     src/services/sound_service.cpp
     src/services/alarm_service.cpp
     src/services/brightness_service.cpp
