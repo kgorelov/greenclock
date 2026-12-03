@@ -325,9 +325,9 @@ void test_volume_scaling_and_envelope_hook() {
     assert(engine.request(expr_pat, false, 100, 300'000ULL));
     assert(drv.last_freq_hz < 1000);  // Warm onset pitch scoop (-1.4%)
     engine.process(300'000ULL + 85'000ULL);  // Vibrato +peak (+40 ms after 45 ms onset)
-    assert(drv.last_freq_hz > 1000);
+    assert(drv.last_freq_hz == 1006);
     engine.process(300'000ULL + 165'000ULL);  // Vibrato -peak (+120 ms after 45 ms onset)
-    assert(drv.last_freq_hz < 1000);
+    assert(drv.last_freq_hz == 994);
 
     engine.stop();
     assert(!drv.active);

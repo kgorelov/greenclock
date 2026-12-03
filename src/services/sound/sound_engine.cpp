@@ -65,10 +65,10 @@ uint32_t apply_expressive_pitch(uint32_t base_freq_hz,
         permille_offset -= (14 * remaining) / 14'000;
     }
 
-    // Subtle ~6.25 Hz triangle vibrato (+/- 1.0%) on sustained notes (>= 180 ms) after 45 ms onset.
+    // Subtle ~6.25 Hz triangle vibrato (+/- 0.6%) on sustained notes (>= 180 ms) after 45 ms onset.
     if (pattern.enable_vibrato && seg.duration_ms >= 180 && elapsed_us >= 45'000ULL) {
         const uint32_t phase_ms = static_cast<uint32_t>(((elapsed_us - 45'000ULL) / 1000ULL) % 160ULL);
-        // Triangle wave in [-40 .. +40] mapped to [-10 .. +10] permille (+/- 1.0%)
+        // Triangle wave in [-40 .. +40] mapped to [-6 .. +6] permille (+/- 0.6%)
         int32_t tri = 0;
         if (phase_ms < 40u) {
             tri = static_cast<int32_t>(phase_ms);
@@ -77,7 +77,7 @@ uint32_t apply_expressive_pitch(uint32_t base_freq_hz,
         } else {
             tri = static_cast<int32_t>(phase_ms) - 160;
         }
-        permille_offset += (tri * 10) / 40;
+        permille_offset += (tri * 6) / 40;
     }
 
     if (permille_offset == 0) {
