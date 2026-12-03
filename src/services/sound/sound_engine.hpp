@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "drivers/pwm_piezo_driver.hpp"
+#include "services/sound/midi_player.hpp"
 #include "services/sound/sound_types.hpp"
 
 namespace services {
@@ -57,6 +58,7 @@ private:
                                uint64_t elapsed_us) const;
 
     drivers::IPiezoDriver& driver_;
+    MidiPlayer midi_player_{};
     SoundPattern current_pattern_{};
     uint16_t segment_index_ = 0;
     uint64_t segment_start_us_ = 0;

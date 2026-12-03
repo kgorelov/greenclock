@@ -40,6 +40,8 @@ struct SoundPattern {
     bool allow_same_priority_replace = true;
     bool enable_vibrato = false;    // Gentle ~6 Hz vibrato on sustained notes (>= 180 ms)
     bool enable_harmonics = false;  // Warm onset scoop + PWM harmonic shimmer
+    const uint8_t* midi_data = nullptr;
+    uint32_t midi_size = 0;
 };
 
 }  // namespace services

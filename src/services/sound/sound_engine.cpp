@@ -97,7 +97,8 @@ bool SoundEngine::request(const SoundPattern& pattern,
                           bool loop,
                           uint8_t volume_percent,
                           uint64_t now_us) {
-    if (pattern.priority == SoundPriority::None || !has_positive_duration(pattern)) {
+    const bool is_midi = (pattern.midi_data != nullptr && pattern.midi_size > 0);
+    if (pattern.priority == SoundPriority::None || (!is_midi && !has_positive_duration(pattern))) {
         if (!active_) {
             driver_.silence();
         }
@@ -115,6 +116,17 @@ bool SoundEngine::request(const SoundPattern& pattern,
         }
     }
 
+    if (is_midi) {
+        if (!midi_player_.load(pattern.midi_data, pattern.midi_size, now_us)) {
+            if (!active_) {
+                driver_.silence();
+            }
+            return false;
+        }
+    } else {
+        midi_player_.reset();
+    }
+
     current_pattern_ = pattern;
     loop_ = loop;
     volume_percent_ = std::min<uint8_t>(volume_percent, 100);
@@ -128,6 +140,27 @@ bool SoundEngine::request(const SoundPattern& pattern,
 
 void SoundEngine::process(uint64_t now_us) {
     if (!active_) {
+        return;
+    }
+    if (current_pattern_.midi_data != nullptr && current_pattern_.midi_size > 0) {
+        const MidiSynthOutput synth = midi_player_.process(now_us, loop_);
+        if (synth.finished) {
+            stop();
+            return;
+        }
+        if (!synth.active || volume_percent_ == 0 || synth.freq_hz == 0) {
+            driver_.silence();
+            return;
+        }
+        const uint8_t eff_vol = static_cast<uint8_t>(std::max<uint32_t>(
+            1u, (static_cast<uint32_t>(volume_percent_) * synth.voice_volume_pct + 50u) / 100u));
+        const uint8_t duty = compute_drive_duty(
+            synth.freq_hz, synth.nominal_duty, eff_vol, synth.env_q8, synth.voice_elapsed_us);
+        if (duty == 0) {
+            driver_.silence();
+        } else {
+            driver_.set_tone(synth.freq_hz, duty);
+        }
         return;
     }
     if (current_pattern_.segments == nullptr || current_pattern_.segment_count == 0) {
@@ -209,6 +242,7 @@ void SoundEngine::process(uint64_t now_us) {
 
 void SoundEngine::stop() {
     driver_.silence();
+    midi_player_.reset();
     active_ = false;
     loop_ = false;
     segment_index_ = 0;
