@@ -32,6 +32,7 @@
 namespace {
 
 constexpr uint64_t kLedToggleIntervalUs = 500'000;
+constexpr uint64_t kAlarmLedToggleIntervalUs = 150'000;
 
 class PicoTtyIo final : public services::ITtyIo {
 public:
@@ -149,6 +150,7 @@ int main() {
     bool led_on = false;
     bool was_usb_connected = false;
     uint8_t swallowed_buttons_mask = 0;
+    uint8_t swallowed_long_mask = 0;
     uint64_t last_led_toggle_us = time_us_64();
 
     while (true) {
@@ -170,16 +172,22 @@ int main() {
         buttons.poll(now_us);
         drivers::ButtonEvent event{};
         while (buttons.pop_event(event)) {
-            const uint8_t btn_bit = static_cast<uint8_t>(1u << static_cast<uint8_t>(event.button));
-            if ((swallowed_buttons_mask & btn_bit) != 0) {
-                if (event.type == drivers::ButtonEventType::Release) {
-                    swallowed_buttons_mask = static_cast<uint8_t>(swallowed_buttons_mask & ~btn_bit);
+            if (alarm_service.handle_button_event(event, now_us)) {
+                if (night_mode_service.is_screen_blanked()) {
+                    night_mode_service.wake_on_button(now_us);
                 }
                 continue;
             }
-            if (alarm_service.is_ringing() && event.type == drivers::ButtonEventType::Press) {
-                alarm_service.dismiss();
-                swallowed_buttons_mask = static_cast<uint8_t>(swallowed_buttons_mask | btn_bit);
+            const uint8_t btn_bit = static_cast<uint8_t>(1u << static_cast<uint8_t>(event.button));
+            if ((swallowed_buttons_mask & btn_bit) != 0) {
+                if (event.type == drivers::ButtonEventType::LongPress) {
+                    swallowed_long_mask = static_cast<uint8_t>(swallowed_long_mask | btn_bit);
+                } else if (event.type == drivers::ButtonEventType::Click ||
+                           (event.type == drivers::ButtonEventType::Release &&
+                            (swallowed_long_mask & btn_bit) != 0)) {
+                    swallowed_buttons_mask = static_cast<uint8_t>(swallowed_buttons_mask & ~btn_bit);
+                    swallowed_long_mask = static_cast<uint8_t>(swallowed_long_mask & ~btn_bit);
+                }
                 continue;
             }
             if (event.type == drivers::ButtonEventType::Press && night_mode_service.wake_on_button(now_us)) {
@@ -199,6 +207,9 @@ int main() {
         night_mode_service.process(time_valid ? &now_dt : nullptr, now_us);
         temp_history_service.process(time_valid ? &now_dt : nullptr, temp_valid, temp_c, now_us);
         alarm_service.process(time_valid ? &now_dt : nullptr, now_us, night_mode_service.is_quiet_active());
+        if (alarm_service.is_ringing() && night_mode_service.is_screen_blanked()) {
+            night_mode_service.wake_on_button(now_us);
+        }
         sound_service.process(now_us);
 
         const auto night_state = night_mode_service.is_screen_blanked()
@@ -217,7 +228,9 @@ int main() {
         app_manager.render_if_needed(canvas);
         display.present_if_dirty();
 
-        if ((now_us - last_led_toggle_us) >= kLedToggleIntervalUs) {
+        const uint64_t led_interval_us =
+            alarm_service.is_ringing() ? kAlarmLedToggleIntervalUs : kLedToggleIntervalUs;
+        if ((now_us - last_led_toggle_us) >= led_interval_us) {
             last_led_toggle_us = now_us;
             led_on = !led_on;
             board.set_status_led(led_on);

@@ -40,6 +40,7 @@ public:
 
     void set_indicator(StatusIndicator indicator, bool on);
     void set_weekday(int weekday_1_to_7, bool on);
+    void set_flash_leds(bool on);
 
 private:
     drivers::DisplayMatrix& display_;

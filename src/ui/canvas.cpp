@@ -136,4 +136,10 @@ void Canvas::set_weekday(int weekday_1_to_7, bool on) {
     display_.set_pixel(x + 1, 0, on);
 }
 
+void Canvas::set_flash_leds(bool on) {
+    // Auxiliary / backlight markers documented in Waveshare Pico-Clock-Green row 0
+    display_.set_pixel(2, 0, on);
+    display_.set_pixel(5, 0, on);
+}
+
 }  // namespace ui

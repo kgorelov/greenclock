@@ -151,6 +151,9 @@ private:
     int last_rendered_minute_ = -1;
     bool last_rendered_valid_ = false;
     bool last_rendered_alarm_enabled_ = false;
+    bool last_rendered_alarm_ringing_ = false;
+    bool last_rendered_alarm_snoozed_ = false;
+    bool last_rendered_blink_visible_ = true;
     bool last_rendered_chime_enabled_ = false;
     bool last_rendered_auto_light_ = false;
     bool dirty_ = true;

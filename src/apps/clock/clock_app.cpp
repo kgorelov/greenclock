@@ -13,6 +13,7 @@ namespace apps {
 namespace {
 
 constexpr uint64_t kBlinkIntervalUs = 400'000;
+constexpr uint64_t kAlarmFlashIntervalUs = 200'000;
 constexpr uint64_t kViewIdleTimeoutUs = 30'000'000;
 constexpr uint64_t kEditIdleTimeoutUs = 15'000'000;
 constexpr uint64_t kHistoryValueDurationUs = 2'500'000;
@@ -410,6 +411,10 @@ void ClockApp::handle_edit_setting_event(const drivers::ButtonEvent& event) {
 }
 
 void ClockApp::process(uint64_t now_us) {
+    const bool ringing = alarm_service_.is_ringing();
+    const bool snoozed = alarm_service_.is_snoozed();
+    const uint64_t blink_period_us = ringing ? kAlarmFlashIntervalUs : kBlinkIntervalUs;
+
     if (mode_ == Mode::View) {
         if (screen_ != Screen::Clock && (now_us - last_interaction_us_) >= kViewIdleTimeoutUs) {
             screen_ = Screen::Clock;
@@ -422,6 +427,12 @@ void ClockApp::process(uint64_t now_us) {
             dirty_ = true;
         }
 
+        if ((ringing || snoozed) && (now_us - last_blink_us_) >= blink_period_us) {
+            last_blink_us_ = now_us;
+            blink_visible_ = !blink_visible_;
+            dirty_ = true;
+        }
+
         drivers::DateTime dt{};
         const bool valid = clock_service_.get_time(dt);
         const bool alarm_en = alarm_service_.any_enabled();
@@ -430,6 +441,9 @@ void ClockApp::process(uint64_t now_us) {
 
         if (valid != last_rendered_valid_ ||
             alarm_en != last_rendered_alarm_enabled_ ||
+            ringing != last_rendered_alarm_ringing_ ||
+            snoozed != last_rendered_alarm_snoozed_ ||
+            ((ringing || snoozed) && blink_visible_ != last_rendered_blink_visible_) ||
             chime_en != last_rendered_chime_enabled_ ||
             auto_light != last_rendered_auto_light_ ||
             (valid && (dt.second != last_rendered_second_ || dt.minute != last_rendered_minute_))) {
@@ -448,9 +462,12 @@ void ClockApp::process(uint64_t now_us) {
         return;
     }
 
-    if (mode_ != Mode::SettingsList && (now_us - last_blink_us_) >= kBlinkIntervalUs) {
+    if ((mode_ != Mode::SettingsList || ringing || snoozed) &&
+        (now_us - last_blink_us_) >= blink_period_us) {
         last_blink_us_ = now_us;
         blink_visible_ = !blink_visible_;
+        dirty_ = true;
+    } else if (ringing != last_rendered_alarm_ringing_ || snoozed != last_rendered_alarm_snoozed_) {
         dirty_ = true;
     }
 }
@@ -461,44 +478,46 @@ void ClockApp::render(ui::Canvas& canvas) {
 
     if (mode_ == Mode::EditTime) {
         render_edit_time(canvas);
-        return;
-    }
-    if (mode_ == Mode::EditAlarm) {
+    } else if (mode_ == Mode::EditAlarm) {
         render_edit_alarm(canvas);
-        return;
-    }
-    if (mode_ == Mode::EditDate) {
+    } else if (mode_ == Mode::EditDate) {
         render_edit_date(canvas);
-        return;
-    }
-    if (mode_ == Mode::SettingsList) {
+    } else if (mode_ == Mode::SettingsList) {
         render_settings_list(canvas);
-        return;
-    }
-    if (mode_ == Mode::EditSetting) {
+    } else if (mode_ == Mode::EditSetting) {
         render_edit_setting(canvas);
-        return;
+    } else {
+        switch (screen_) {
+            case Screen::Clock:
+                render_clock_view(canvas);
+                break;
+            case Screen::Alarm:
+                render_alarm_view(canvas);
+                break;
+            case Screen::Date:
+                render_date_view(canvas);
+                break;
+            case Screen::Temperature:
+                render_temperature_view(canvas);
+                break;
+            case Screen::TempHistory:
+                render_temp_history_view(canvas);
+                break;
+            case Screen::Settings:
+                render_settings_title(canvas);
+                break;
+        }
     }
 
-    switch (screen_) {
-        case Screen::Clock:
-            render_clock_view(canvas);
-            break;
-        case Screen::Alarm:
-            render_alarm_view(canvas);
-            break;
-        case Screen::Date:
-            render_date_view(canvas);
-            break;
-        case Screen::Temperature:
-            render_temperature_view(canvas);
-            break;
-        case Screen::TempHistory:
-            render_temp_history_view(canvas);
-            break;
-        case Screen::Settings:
-            render_settings_title(canvas);
-            break;
+    last_rendered_alarm_ringing_ = alarm_service_.is_ringing();
+    last_rendered_alarm_snoozed_ = alarm_service_.is_snoozed();
+    last_rendered_blink_visible_ = blink_visible_;
+
+    if (last_rendered_alarm_ringing_ || last_rendered_alarm_snoozed_) {
+        canvas.set_indicator(ui::StatusIndicator::Alarm, blink_visible_);
+    }
+    if (last_rendered_alarm_ringing_) {
+        canvas.set_flash_leds(blink_visible_);
     }
 }
 

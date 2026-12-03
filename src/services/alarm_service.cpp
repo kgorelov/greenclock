@@ -25,6 +25,10 @@ void AlarmService::set_alarm(size_t index, const Alarm& alarm) {
     alarms_[index] = alarm;
     // Allow immediate re-arming if the user edits an alarm for the current minute.
     last_fired_[index].valid = false;
+    if (!any_enabled()) {
+        snoozed_ = false;
+        snooze_until_us_ = 0;
+    }
 }
 
 const Alarm& AlarmService::get_alarm(size_t index) const {
@@ -59,6 +63,14 @@ void AlarmService::process(const drivers::DateTime* current_time, uint64_t now_u
         dismiss();
     }
 
+    if (snoozed_ && !ringing_ && now_us >= snooze_until_us_) {
+        snoozed_ = false;
+        snooze_until_us_ = 0;
+        ringing_ = true;
+        ring_start_us_ = now_us;
+        sound_service_.play_alarm(now_us);
+    }
+
     if (current_time == nullptr) {
         return;
     }
@@ -72,6 +84,8 @@ void AlarmService::process(const drivers::DateTime* current_time, uint64_t now_u
             continue;
         }
         last_fired_[i].set_from(*current_time);
+        snoozed_ = false;
+        snooze_until_us_ = 0;
         ringing_ = true;
         ring_start_us_ = now_us;
         sound_service_.play_alarm(now_us);
@@ -88,17 +102,90 @@ void AlarmService::process(const drivers::DateTime* current_time, uint64_t now_u
 }
 
 void AlarmService::trigger_now(uint64_t now_us) {
+    snoozed_ = false;
+    snooze_until_us_ = 0;
     ringing_ = true;
     ring_start_us_ = now_us;
     sound_service_.play_alarm(now_us);
 }
 
-void AlarmService::dismiss() {
+void AlarmService::snooze(uint64_t now_us) {
     if (!ringing_) {
         return;
     }
     ringing_ = false;
+    snoozed_ = true;
+    snooze_until_us_ = now_us + kSnoozeDurationUs;
     sound_service_.stop_alarm();
+}
+
+void AlarmService::dismiss() {
+    if (!ringing_ && !snoozed_) {
+        return;
+    }
+    ringing_ = false;
+    snoozed_ = false;
+    snooze_until_us_ = 0;
+    sound_service_.stop_alarm();
+}
+
+bool AlarmService::handle_button_event(const drivers::ButtonEvent& event, uint64_t now_us) {
+    const uint8_t btn_bit = static_cast<uint8_t>(1u << static_cast<uint8_t>(event.button));
+
+    if (event.type == drivers::ButtonEventType::Press) {
+        if (!ringing_) {
+            return false;
+        }
+        button_gesture_mask_ = static_cast<uint8_t>(button_gesture_mask_ | btn_bit);
+        button_action_done_mask_ = static_cast<uint8_t>(button_action_done_mask_ & ~btn_bit);
+        button_release_seen_mask_ = static_cast<uint8_t>(button_release_seen_mask_ & ~btn_bit);
+        return true;
+    }
+
+    const bool in_gesture = (button_gesture_mask_ & btn_bit) != 0;
+    if (!in_gesture && !ringing_) {
+        return false;
+    }
+
+    if (event.type == drivers::ButtonEventType::LongPress) {
+        if (ringing_ && (button_action_done_mask_ & btn_bit) == 0) {
+            dismiss();
+            button_action_done_mask_ = static_cast<uint8_t>(button_action_done_mask_ | btn_bit);
+        }
+        return true;
+    }
+
+    if (event.type == drivers::ButtonEventType::Repeat) {
+        return true;
+    }
+
+    if (event.type == drivers::ButtonEventType::Click) {
+        if (ringing_ && (button_action_done_mask_ & btn_bit) == 0) {
+            snooze(now_us);
+            button_action_done_mask_ = static_cast<uint8_t>(button_action_done_mask_ | btn_bit);
+        }
+        if ((button_release_seen_mask_ & btn_bit) != 0 || !in_gesture) {
+            button_gesture_mask_ = static_cast<uint8_t>(button_gesture_mask_ & ~btn_bit);
+            button_action_done_mask_ = static_cast<uint8_t>(button_action_done_mask_ & ~btn_bit);
+            button_release_seen_mask_ = static_cast<uint8_t>(button_release_seen_mask_ & ~btn_bit);
+        }
+        return true;
+    }
+
+    if (event.type == drivers::ButtonEventType::Release) {
+        if (!in_gesture) {
+            return true;
+        }
+        button_release_seen_mask_ = static_cast<uint8_t>(button_release_seen_mask_ | btn_bit);
+        if ((button_action_done_mask_ & btn_bit) != 0) {
+            button_gesture_mask_ = static_cast<uint8_t>(button_gesture_mask_ & ~btn_bit);
+            button_action_done_mask_ = static_cast<uint8_t>(button_action_done_mask_ & ~btn_bit);
+            button_release_seen_mask_ = static_cast<uint8_t>(button_release_seen_mask_ & ~btn_bit);
+        }
+        return true;
+    }
+
+    return false;
 }
 
 }  // namespace services
