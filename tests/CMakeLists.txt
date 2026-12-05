@@ -25,6 +25,11 @@ add_library(greenclock_host_core STATIC
     "${ROOT_DIR}/src/services/settings_coordinator.cpp"
     "${ROOT_DIR}/src/services/temp_history_service.cpp"
     "${ROOT_DIR}/src/services/tty_cli.cpp"
+    "${ROOT_DIR}/src/cli/line_editor.cpp"
+    "${ROOT_DIR}/src/cli/cli_parser.cpp"
+    "${ROOT_DIR}/src/cli/cli_schema.cpp"
+    "${ROOT_DIR}/src/cli/cli_completer.cpp"
+    "${ROOT_DIR}/src/cli/cli_modes.cpp"
     "${ROOT_DIR}/src/services/sound/midi_player.cpp"
     "${ROOT_DIR}/src/services/sound/sound_engine.cpp"
     "${ROOT_DIR}/src/services/sound/sound_patterns.cpp"
@@ -82,3 +87,5 @@ add_host_test(test_night_mode_and_history test_night_mode_and_history.cpp)
 add_host_test(test_pwm_piezo_driver test_pwm_piezo_driver.cpp)
 add_host_test(test_sound_engine test_sound_engine.cpp)
 add_host_test(test_tty_cli test_tty_cli.cpp)
+add_host_test(test_line_editor test_line_editor.cpp)
+add_host_test(test_cli_completer test_cli_completer.cpp)

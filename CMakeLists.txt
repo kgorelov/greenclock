@@ -47,6 +47,11 @@ add_executable(pico_clock_green
     src/services/config_service.cpp
     src/services/settings_coordinator.cpp
     src/services/tty_cli.cpp
+    src/cli/line_editor.cpp
+    src/cli/cli_parser.cpp
+    src/cli/cli_schema.cpp
+    src/cli/cli_completer.cpp
+    src/cli/cli_modes.cpp
     src/ui/font.cpp
     src/ui/canvas.cpp
     src/ui/field_editor.cpp
