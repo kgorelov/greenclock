@@ -49,8 +49,14 @@ add_executable(pico_clock_green
     src/services/tty_cli.cpp
     src/ui/font.cpp
     src/ui/canvas.cpp
-    src/apps/application_manager.cpp
-    src/apps/clock/clock_app.cpp
+    src/ui/field_editor.cpp
+    src/apps/screen_router.cpp
+    src/apps/screens/clock_screen.cpp
+    src/apps/screens/alarm_screen.cpp
+    src/apps/screens/date_screen.cpp
+    src/apps/screens/temp_screen.cpp
+    src/apps/screens/temp_history_screen.cpp
+    src/apps/screens/settings_screen.cpp
 )
 
 target_include_directories(pico_clock_green PRIVATE

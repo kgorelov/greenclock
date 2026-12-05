@@ -7,7 +7,7 @@
 
 namespace ui {
 
-Canvas::Canvas(drivers::DisplayMatrix& display) : display_(display) {}
+Canvas::Canvas(drivers::IDisplayMatrix& display) : display_(display) {}
 
 void Canvas::clear() {
     display_.clear();
@@ -23,6 +23,12 @@ void Canvas::clear_text_area() {
 
 void Canvas::pixel(int x, int y, bool on) {
     display_.set_pixel(x, y, on);
+}
+
+void Canvas::blit(const drivers::IDisplayMatrix::Framebuffer& rows) {
+    for (int y = 0; y < drivers::IDisplayMatrix::kHeight; ++y) {
+        display_.set_row(y, rows[static_cast<size_t>(y)]);
+    }
 }
 
 void Canvas::vline_viewport(int x, int y_top, int y_bottom, bool on) {

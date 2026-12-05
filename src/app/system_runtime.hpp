@@ -3,8 +3,7 @@
 #include <cstdint>
 
 #include "app/input_router.hpp"
-#include "apps/application_manager.hpp"
-#include "apps/clock/clock_app.hpp"
+#include "apps/screen_router.hpp"
 #include "board/board.hpp"
 #include "domain/app_config.hpp"
 #include "drivers/buttons.hpp"
@@ -73,8 +72,7 @@ private:
     services::SettingsCoordinator settings_coordinator_;
 
     ui::Canvas canvas_;
-    apps::ClockApp clock_app_;
-    apps::ApplicationManager app_manager_;
+    apps::ScreenRouter screen_router_;
     InputRouter input_router_;
     services::TtyCli tty_cli_;
 

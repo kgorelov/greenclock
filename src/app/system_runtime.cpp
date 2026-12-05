@@ -36,15 +36,17 @@ SystemRuntime::SystemRuntime(board::Board& board,
                             config_service_,
                             app_config_),
       canvas_(display),
-      clock_app_(clock_service_,
-                 alarm_service_,
-                 brightness_service_,
-                 sound_service_,
-                 night_mode_service_,
-                 temp_history_service_,
-                 settings_coordinator_,
-                 app_config_),
-      input_router_(alarm_service_, night_mode_service_, clock_app_),
+      screen_router_({
+          clock_service_,
+          alarm_service_,
+          brightness_service_,
+          sound_service_,
+          night_mode_service_,
+          temp_history_service_,
+          settings_coordinator_,
+          app_config_,
+      }),
+      input_router_(alarm_service_, night_mode_service_, screen_router_),
       tty_cli_({
           tty_io,
           clock_service_,
@@ -67,7 +69,7 @@ void SystemRuntime::on_inject_button(void* user_data, const drivers::ButtonEvent
 }
 
 void SystemRuntime::on_ui_changed(void* user_data) {
-    static_cast<SystemRuntime*>(user_data)->clock_app_.mark_dirty();
+    static_cast<SystemRuntime*>(user_data)->screen_router_.mark_dirty();
 }
 
 void SystemRuntime::init(uint64_t now_us) {
@@ -88,7 +90,7 @@ void SystemRuntime::init(uint64_t now_us) {
     applied_brightness_ = brightness_service_.current_level();
     display_.set_brightness(applied_brightness_);
 
-    app_manager_.start(clock_app_);
+    screen_router_.on_enter();
     last_led_toggle_us_ = now_us;
 }
 
@@ -149,8 +151,10 @@ void SystemRuntime::update_display_brightness(uint64_t now_us) {
 }
 
 void SystemRuntime::update_ui_and_led(uint64_t now_us) {
-    app_manager_.process(now_us);
-    app_manager_.render_if_needed(canvas_);
+    screen_router_.process(now_us);
+    if (screen_router_.needs_render()) {
+        screen_router_.render(canvas_);
+    }
     display_.present_if_dirty();
 
     const uint64_t led_interval_us =

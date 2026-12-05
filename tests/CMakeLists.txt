@@ -30,6 +30,16 @@ add_library(greenclock_host_core STATIC
     "${ROOT_DIR}/src/services/sound/sound_patterns.cpp"
     "${ROOT_DIR}/src/services/sound/sound_service.cpp"
     "${ROOT_DIR}/src/services/sound/synth_patch.cpp"
+    "${ROOT_DIR}/src/ui/canvas.cpp"
+    "${ROOT_DIR}/src/ui/field_editor.cpp"
+    "${ROOT_DIR}/src/ui/font.cpp"
+    "${ROOT_DIR}/src/apps/screen_router.cpp"
+    "${ROOT_DIR}/src/apps/screens/clock_screen.cpp"
+    "${ROOT_DIR}/src/apps/screens/alarm_screen.cpp"
+    "${ROOT_DIR}/src/apps/screens/date_screen.cpp"
+    "${ROOT_DIR}/src/apps/screens/temp_screen.cpp"
+    "${ROOT_DIR}/src/apps/screens/temp_history_screen.cpp"
+    "${ROOT_DIR}/src/apps/screens/settings_screen.cpp"
 )
 
 target_include_directories(greenclock_host_core PUBLIC
@@ -65,6 +75,7 @@ add_host_test(test_domain_utils test_domain_utils.cpp)
 add_host_test(test_datetime test_datetime.cpp)
 add_host_test(test_button_state_machine test_button_state_machine.cpp)
 add_host_test(test_input_router test_input_router.cpp)
+add_host_test(test_ui_screens test_ui_screens.cpp)
 add_host_test(test_alarm_matching test_alarm_matching.cpp)
 add_host_test(test_brightness_and_config test_brightness_and_config.cpp)
 add_host_test(test_night_mode_and_history test_night_mode_and_history.cpp)

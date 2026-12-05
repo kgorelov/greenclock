@@ -99,6 +99,10 @@ void DisplayMatrix::present_if_dirty() {
     if (!dirty_) {
         return;
     }
+    if (back_buffer_ == front_buffer_) {
+        dirty_ = false;
+        return;
+    }
     const uint32_t irq_state = save_and_disable_interrupts();
     front_buffer_ = back_buffer_;
     dirty_ = false;

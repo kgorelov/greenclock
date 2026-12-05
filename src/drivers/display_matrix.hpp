@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "board_pico_clock_green.hpp"
+#include "drivers/interfaces/i_display_matrix.hpp"
 #include "pico/time.h"
 
 namespace drivers {
@@ -16,16 +17,12 @@ namespace drivers {
  * for flicker-free brightness control, and a 1 kHz repeating hardware timer for
  * continuous 8-row scanning (125 Hz frame rate).
  */
-class DisplayMatrix {
+class DisplayMatrix final : public IDisplayMatrix {
 public:
-    static constexpr int kWidth = board::kDisplayWidth;
-    static constexpr int kHeight = board::kDisplayHeight;
-    using Framebuffer = std::array<uint32_t, kHeight>;
-
     void begin();
-    void clear();
-    void set_pixel(int x, int y, bool on);
-    void set_row(int y, uint32_t bits);
+    void clear() override;
+    void set_pixel(int x, int y, bool on) override;
+    void set_row(int y, uint32_t bits) override;
     void set_brightness(uint8_t level);
     void present_if_dirty();
 

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-#include "drivers/display_matrix.hpp"
+#include "drivers/interfaces/i_display_matrix.hpp"
 
 namespace ui {
 
@@ -27,12 +27,13 @@ enum class StatusIndicator : uint8_t {
  */
 class Canvas {
 public:
-    explicit Canvas(drivers::DisplayMatrix& display);
+    explicit Canvas(drivers::IDisplayMatrix& display);
 
     void clear();
     void clear_text_area();
 
     void pixel(int x, int y, bool on);
+    void blit(const drivers::IDisplayMatrix::Framebuffer& rows);
     void vline_viewport(int x, int y_top, int y_bottom, bool on = true);
     int glyph(int x, int y, char c);
     void text(int x, int y, const char* value);
@@ -43,7 +44,7 @@ public:
     void set_flash_leds(bool on);
 
 private:
-    drivers::DisplayMatrix& display_;
+    drivers::IDisplayMatrix& display_;
 };
 
 }  // namespace ui
