@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include "board/board.hpp"
 #include "board_pico_clock_green.hpp"
 #include "hardware/gpio.h"
 
@@ -16,9 +17,7 @@ void Buttons::begin() {
         board::kPinButtonSelect,
     };
     for (uint32_t pin : pins) {
-        gpio_init(pin);
-        gpio_set_dir(pin, GPIO_IN);
-        gpio_pull_up(pin);
+        board::init_input_pin_pullup(pin);
     }
 }
 

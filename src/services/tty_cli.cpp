@@ -7,6 +7,9 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "domain/string_utils.hpp"
+#include "domain/temperature.hpp"
+#include "domain/time_types.hpp"
 #include "drivers/ds3231_codec.hpp"
 
 namespace services {
@@ -179,74 +182,11 @@ DirId parent_dir(DirId dir) {
 }
 
 bool eq_ci(const char* a, const char* b) {
-    if (a == nullptr || b == nullptr) {
-        return false;
-    }
-    while (*a != '\0' && *b != '\0') {
-        if (std::tolower(static_cast<unsigned char>(*a)) !=
-            std::tolower(static_cast<unsigned char>(*b))) {
-            return false;
-        }
-        ++a;
-        ++b;
-    }
-    return *a == '\0' && *b == '\0';
+    return a != nullptr && b != nullptr && domain::eq_ci(a, b);
 }
 
 bool starts_with_ci(const char* str, const char* prefix) {
-    if (str == nullptr || prefix == nullptr) {
-        return false;
-    }
-    while (*prefix != '\0') {
-        if (*str == '\0' ||
-            std::tolower(static_cast<unsigned char>(*str)) !=
-                std::tolower(static_cast<unsigned char>(*prefix))) {
-            return false;
-        }
-        ++str;
-        ++prefix;
-    }
-    return true;
-}
-
-bool parse_on_off(const char* s, bool& out) {
-    if (starts_with_ci("on", s) || eq_ci(s, "true") || eq_ci(s, "1") || starts_with_ci("yes", s)) {
-        if (eq_ci(s, "o")) {
-            return false;  // Ambiguous between on and off
-        }
-        out = true;
-        return true;
-    }
-    if (starts_with_ci("off", s) || eq_ci(s, "false") || eq_ci(s, "0") || starts_with_ci("no", s)) {
-        out = false;
-        return true;
-    }
-    return false;
-}
-
-bool parse_hhmm_or_hhmmss(const char* s, int& hh, int& mm, int& ss, bool& has_sec) {
-    int h = 0, m = 0, sec = 0;
-    if (std::sscanf(s, "%d:%d:%d", &h, &m, &sec) == 3) {
-        if (h < 0 || h > 23 || m < 0 || m > 59 || sec < 0 || sec > 59) {
-            return false;
-        }
-        hh = h;
-        mm = m;
-        ss = sec;
-        has_sec = true;
-        return true;
-    }
-    if (std::sscanf(s, "%d:%d", &h, &m) == 2) {
-        if (h < 0 || h > 23 || m < 0 || m > 59) {
-            return false;
-        }
-        hh = h;
-        mm = m;
-        ss = 0;
-        has_sec = false;
-        return true;
-    }
-    return false;
+    return str != nullptr && prefix != nullptr && domain::starts_with_ci(str, prefix);
 }
 
 bool parse_button_id(const char* s, drivers::Button& out) {
@@ -282,68 +222,10 @@ bool parse_melody_id(const char* s, uint8_t& out) {
         out = matched_idx;
         return true;
     }
-    char* endp = nullptr;
-    const long v = std::strtol(s, &endp, 10);
-    if (endp != s && *endp == '\0' && v >= 1 && v <= static_cast<long>(SoundService::kMelodyCount)) {
-        out = static_cast<uint8_t>(v - 1);
-        return true;
-    }
-    return false;
-}
-
-bool parse_percent_step(const char* s, uint8_t& out) {
-    char buf[16]{};
-    std::snprintf(buf, sizeof(buf), "%s", s);
-    const size_t len = std::strlen(buf);
-    if (len > 0 && buf[len - 1] == '%') {
-        buf[len - 1] = '\0';
-    }
-    char* endp = nullptr;
-    const long v = std::strtol(buf, &endp, 10);
-    if (endp == buf || *endp != '\0' || v < 10 || v > 100 || (v % 10) != 0) {
-        return false;
-    }
-    out = static_cast<uint8_t>(v);
-    return true;
-}
-
-bool parse_u16_range(const char* s, uint16_t min_v, uint16_t max_v, uint16_t& out) {
-    char* endp = nullptr;
-    const long v = std::strtol(s, &endp, 10);
-    if (endp == s || *endp != '\0' || v < static_cast<long>(min_v) || v > static_cast<long>(max_v)) {
-        return false;
-    }
-    out = static_cast<uint16_t>(v);
-    return true;
-}
-
-const char* days_mask_name(uint8_t mask) {
-    if (mask == 0x7F) {
-        return "all";
-    }
-    if (mask == 0x1F) {
-        return "weekdays";
-    }
-    if (mask == 0x60) {
-        return "weekends";
-    }
-    return "custom";
-}
-
-bool parse_days_mask(const char* s, uint8_t& out) {
-    if (starts_with_ci("all", s)) {
-        out = 0x7F;
-        return true;
-    }
-    if (starts_with_ci("weekdays", s) || eq_ci(s, "m-f")) {
-        if (eq_ci(s, "w") || eq_ci(s, "we") || eq_ci(s, "wee") || eq_ci(s, "week")) {
-            return false;  // Ambiguous between weekdays and weekends
-        }
-        out = 0x1F;
-        return true;
-    }
-    if (starts_with_ci("weekends", s) || eq_ci(s, "s-s")) {
-        out = 0x60;
+    uint16_t idx_1_based = 0;
+    if (s != nullptr &&
+        domain::parse_u16_range(s, 1, static_cast<uint16_t>(SoundService::kMelodyCount), idx_1_based)) {
+        out = static_cast<uint8_t>(idx_1_based - 1);
         return true;
     }
     return false;
@@ -1178,7 +1060,7 @@ bool TtyCli::print_field_value(DirId dir, const char* field, bool include_name) 
             return true;
         }
         if (eq_ci(field, "days")) {
-            ctx_.io.write_str(days_mask_name(a.weekday_mask));
+            ctx_.io.write_str(domain::weekday_mask::preset_name(a.weekday_mask));
             return true;
         }
     } else if (dir == DirId::Date) {
@@ -1201,19 +1083,18 @@ bool TtyCli::print_field_value(DirId dir, const char* field, bool include_name) 
             return true;
         }
     } else if (dir == DirId::Temperature) {
-        const bool is_f = (ctx_.config.temp_unit == TempUnit::Fahrenheit);
+        const TempUnit unit = ctx_.config.temp_unit;
         if (eq_ci(field, "temperature")) {
             float temp_c = 0.0f;
             if (!ctx_.clock.get_temperature_c(temp_c)) {
                 ctx_.io.write_str("INVALID");
             } else {
-                const float val = is_f ? (temp_c * 9.0f / 5.0f + 32.0f) : temp_c;
-                write_fmt("%.2f", static_cast<double>(val));
+                write_fmt("%.2f", static_cast<double>(domain::convert_temperature(temp_c, unit)));
             }
             return true;
         }
         if (eq_ci(field, "unit")) {
-            ctx_.io.write_str(is_f ? "F" : "C");
+            write_fmt("%c", domain::temp_unit_char(unit));
             return true;
         }
     } else if (dir == DirId::SettingsBrightness) {
@@ -1363,7 +1244,7 @@ bool TtyCli::set_field_value(DirId dir,
         if (eq_ci(field, "time")) {
             int h = 0, m = 0, s = 0;
             bool hs = false;
-            if (!parse_hhmm_or_hhmmss(val, h, m, s, hs)) {
+            if (!domain::parse_hhmm_or_hhmmss(val, h, m, s, hs)) {
                 write_fmt("Invalid time '%s'\r\n", val);
                 return false;
             }
@@ -1387,7 +1268,7 @@ bool TtyCli::set_field_value(DirId dir,
         }
         if (eq_ci(field, "hourly-bell")) {
             bool b = false;
-            if (!parse_on_off(val, b)) {
+            if (!domain::parse_bool(val, b)) {
                 write_fmt("Invalid hourly-bell '%s'\r\n", val);
                 return false;
             }
@@ -1397,7 +1278,7 @@ bool TtyCli::set_field_value(DirId dir,
     } else if (dir == DirId::Alarm) {
         if (eq_ci(field, "enabled")) {
             bool b = false;
-            if (!parse_on_off(val, b)) {
+            if (!domain::parse_bool(val, b)) {
                 write_fmt("Invalid enabled '%s'\r\n", val);
                 return false;
             }
@@ -1407,7 +1288,7 @@ bool TtyCli::set_field_value(DirId dir,
         if (eq_ci(field, "time")) {
             int h = 0, m = 0, s = 0;
             bool hs = false;
-            if (!parse_hhmm_or_hhmmss(val, h, m, s, hs)) {
+            if (!domain::parse_hhmm_or_hhmmss(val, h, m, s, hs)) {
                 write_fmt("Invalid time '%s'\r\n", val);
                 return false;
             }
@@ -1426,7 +1307,7 @@ bool TtyCli::set_field_value(DirId dir,
         }
         if (eq_ci(field, "days")) {
             uint8_t mask = 0;
-            if (!parse_days_mask(val, mask)) {
+            if (!domain::weekday_mask::parse_preset(val, mask)) {
                 write_fmt("Invalid days '%s'\r\n", val);
                 return false;
             }
@@ -1479,7 +1360,7 @@ bool TtyCli::set_field_value(DirId dir,
         }
         if (eq_ci(field, "level")) {
             uint8_t pct = 50;
-            if (!parse_percent_step(val, pct)) {
+            if (!domain::parse_percent_step(val, pct)) {
                 write_fmt("Invalid level '%s' (use 10..100 step 10)\r\n", val);
                 return false;
             }
@@ -1489,7 +1370,7 @@ bool TtyCli::set_field_value(DirId dir,
     } else if (dir == DirId::SettingsButtonSounds) {
         if (eq_ci(field, "enabled")) {
             bool b = false;
-            if (!parse_on_off(val, b)) {
+            if (!domain::parse_bool(val, b)) {
                 write_fmt("Invalid enabled '%s'\r\n", val);
                 return false;
             }
@@ -1499,7 +1380,7 @@ bool TtyCli::set_field_value(DirId dir,
     } else if (dir == DirId::SettingsSounds) {
         if (eq_ci(field, "volume")) {
             uint8_t pct = 80;
-            if (!parse_percent_step(val, pct)) {
+            if (!domain::parse_percent_step(val, pct)) {
                 write_fmt("Invalid volume '%s' (use 10..100 step 10)\r\n", val);
                 return false;
             }
@@ -1518,7 +1399,7 @@ bool TtyCli::set_field_value(DirId dir,
     } else if (dir == DirId::SettingsNightMode) {
         if (eq_ci(field, "enabled")) {
             bool b = false;
-            if (!parse_on_off(val, b)) {
+            if (!domain::parse_bool(val, b)) {
                 write_fmt("Invalid enabled '%s'\r\n", val);
                 return false;
             }
@@ -1528,7 +1409,7 @@ bool TtyCli::set_field_value(DirId dir,
         if (eq_ci(field, "start")) {
             int h = 0, m = 0, s = 0;
             bool hs = false;
-            if (!parse_hhmm_or_hhmmss(val, h, m, s, hs)) {
+            if (!domain::parse_hhmm_or_hhmmss(val, h, m, s, hs)) {
                 write_fmt("Invalid start '%s'\r\n", val);
                 return false;
             }
@@ -1539,7 +1420,7 @@ bool TtyCli::set_field_value(DirId dir,
         if (eq_ci(field, "end")) {
             int h = 0, m = 0, s = 0;
             bool hs = false;
-            if (!parse_hhmm_or_hhmmss(val, h, m, s, hs)) {
+            if (!domain::parse_hhmm_or_hhmmss(val, h, m, s, hs)) {
                 write_fmt("Invalid end '%s'\r\n", val);
                 return false;
             }
@@ -1634,7 +1515,7 @@ void TtyCli::cmd_sounds_action(const char* cmd, int argc, const char* const* arg
         const char* sub = argv[0];
         if (eq_ci(sub, "dc")) {
             uint16_t ms = 0;
-            if (argc < 2 || !parse_u16_range(argv[1], 1, 5000, ms)) {
+            if (argc < 2 || !domain::parse_u16_range(argv[1], 1, 5000, ms)) {
                 ctx_.io.write_str("Usage: diag dc <1..5000 ms>\r\n");
                 return;
             }
@@ -1646,9 +1527,9 @@ void TtyCli::cmd_sounds_action(const char* cmd, int argc, const char* const* arg
             uint16_t freq = 0;
             uint16_t duty = 0;
             uint16_t ms = 0;
-            if (argc < 4 || !parse_u16_range(argv[1], 200, 50000, freq) ||
-                !parse_u16_range(argv[2], 1, 100, duty) ||
-                !parse_u16_range(argv[3], 1, 5000, ms)) {
+            if (argc < 4 || !domain::parse_u16_range(argv[1], 200, 50000, freq) ||
+                !domain::parse_u16_range(argv[2], 1, 100, duty) ||
+                !domain::parse_u16_range(argv[3], 1, 5000, ms)) {
                 ctx_.io.write_str("Usage: diag tone <200..50000 hz> <1..100 pct> <1..5000 ms>\r\n");
                 return;
             }
@@ -1662,11 +1543,11 @@ void TtyCli::cmd_sounds_action(const char* cmd, int argc, const char* const* arg
             uint16_t on_ms = 0;
             uint16_t off_ms = 0;
             uint16_t count = 0;
-            if (argc < 6 || !parse_u16_range(argv[1], 200, 50000, freq) ||
-                !parse_u16_range(argv[2], 1, 100, duty) ||
-                !parse_u16_range(argv[3], 1, 2000, on_ms) ||
-                !parse_u16_range(argv[4], 0, 2000, off_ms) ||
-                !parse_u16_range(argv[5], 1, 8, count)) {
+            if (argc < 6 || !domain::parse_u16_range(argv[1], 200, 50000, freq) ||
+                !domain::parse_u16_range(argv[2], 1, 100, duty) ||
+                !domain::parse_u16_range(argv[3], 1, 2000, on_ms) ||
+                !domain::parse_u16_range(argv[4], 0, 2000, off_ms) ||
+                !domain::parse_u16_range(argv[5], 1, 8, count)) {
                 ctx_.io.write_str("Usage: diag burst <freq_hz> <duty_pct> <on_ms> <off_ms> <1..8>\r\n");
                 return;
             }
@@ -1681,10 +1562,10 @@ void TtyCli::cmd_sounds_action(const char* cmd, int argc, const char* const* arg
             uint16_t end_hz = 0;
             uint16_t duty = 0;
             uint16_t ms = 0;
-            if (argc < 5 || !parse_u16_range(argv[1], 200, 50000, start_hz) ||
-                !parse_u16_range(argv[2], 200, 50000, end_hz) ||
-                !parse_u16_range(argv[3], 1, 100, duty) ||
-                !parse_u16_range(argv[4], 1, 5000, ms)) {
+            if (argc < 5 || !domain::parse_u16_range(argv[1], 200, 50000, start_hz) ||
+                !domain::parse_u16_range(argv[2], 200, 50000, end_hz) ||
+                !domain::parse_u16_range(argv[3], 1, 100, duty) ||
+                !domain::parse_u16_range(argv[4], 1, 5000, ms)) {
                 ctx_.io.write_str("Usage: diag sweep <start_hz> <end_hz> <duty_pct> <ms>\r\n");
                 return;
             }
@@ -1739,7 +1620,7 @@ void TtyCli::cmd_nightmode_switch(int argc, const char* const* argv) {
         ctx_.night_mode.set_override(NightOverride::Auto);
     } else {
         bool b = false;
-        if (!parse_on_off(argv[0], b)) {
+        if (!domain::parse_bool(argv[0], b)) {
             write_fmt("Invalid switch mode '%s'\r\n", argv[0]);
             return;
         }
@@ -1769,9 +1650,8 @@ void TtyCli::cmd_export() {
               ctx_.config.alarm0.hour,
               ctx_.config.alarm0.minute,
               static_cast<unsigned>(ctx_.config.alarm_melody_index + 1u),
-              days_mask_name(ctx_.config.alarm0.weekday_mask));
-    write_fmt("/temperature set unit=%s\r\n",
-              ctx_.config.temp_unit == TempUnit::Fahrenheit ? "F" : "C");
+              domain::weekday_mask::preset_name(ctx_.config.alarm0.weekday_mask));
+    write_fmt("/temperature set unit=%c\r\n", domain::temp_unit_char(ctx_.config.temp_unit));
     write_fmt("/settings brightness set mode=%s level=%u\r\n",
               ctx_.config.brightness_mode == BrightnessMode::Auto ? "auto" : "manual",
               ctx_.config.brightness_percent);
@@ -1812,14 +1692,14 @@ void TtyCli::print_watch_line() {
     const bool valid = ctx_.clock.get_time(dt);
     float temp_c = 0.0f;
     const bool temp_ok = ctx_.clock.get_temperature_c(temp_c);
-    const bool is_f = (ctx_.config.temp_unit == TempUnit::Fahrenheit);
-    const float temp_disp = is_f ? (temp_c * 9.0f / 5.0f + 32.0f) : temp_c;
+    const TempUnit unit = ctx_.config.temp_unit;
+    const float temp_disp = domain::convert_temperature(temp_c, unit);
 
     write_fmt("%04d-%02d-%02d %02d:%02d:%02d | Temp: ",
               valid ? dt.year : 0, valid ? dt.month : 0, valid ? dt.day : 0,
               valid ? dt.hour : 0, valid ? dt.minute : 0, valid ? dt.second : 0);
     if (temp_ok) {
-        write_fmt("%.2f %s", static_cast<double>(temp_disp), is_f ? "F" : "C");
+        write_fmt("%.2f %c", static_cast<double>(temp_disp), domain::temp_unit_char(unit));
     } else {
         ctx_.io.write_str("ERR");
     }

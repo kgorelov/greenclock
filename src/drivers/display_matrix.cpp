@@ -1,5 +1,6 @@
 #include "drivers/display_matrix.hpp"
 
+#include "board/board.hpp"
 #include "hardware/gpio.h"
 #include "hardware/pwm.h"
 #include "hardware/spi.h"
@@ -32,10 +33,13 @@ void DisplayMatrix::begin() {
     dirty_ = false;
     current_row_ = 0;
 
-    // Ensure OE is blanked via SIO before configuring SPI or starting the scan timer.
-    gpio_init(board::kPinMatrixOe);
-    gpio_put(board::kPinMatrixOe, board::kMatrixOeActiveLow ? 1 : 0);
-    gpio_set_dir(board::kPinMatrixOe, GPIO_OUT);
+    // Ensure OE is blanked via SIO and latch/row-decoder pins are initialized
+    // before configuring SPI or starting the scan timer.
+    board::init_output_pin(board::kPinMatrixOe, board::kMatrixOeActiveLow);
+    board::init_output_pin(board::kPinMatrixLatch, false);
+    board::init_output_pin(board::kPinMatrixRowA0, false);
+    board::init_output_pin(board::kPinMatrixRowA1, false);
+    board::init_output_pin(board::kPinMatrixRowA2, false);
 
     // Configure SPI1 for shifting row data (PL022 only supports MSB-first, so bytes are bit-reversed).
     spi_init(spi1, kSpiBaudrateHz);

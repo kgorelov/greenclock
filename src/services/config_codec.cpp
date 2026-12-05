@@ -10,10 +10,6 @@ constexpr uint32_t kConfigMagic = 0x50434731u;  // "PCG1"
 constexpr uint16_t kConfigVersion = 2;
 constexpr uint16_t kPayloadLength = 20;
 
-bool is_valid_step_percent(uint8_t percent) {
-    return percent >= 10 && percent <= 100 && (percent % 10u) == 0;
-}
-
 }  // namespace
 
 uint8_t brightness_percent_to_level(uint8_t percent) {
@@ -104,42 +100,38 @@ bool deserialize_config(const uint8_t* data, size_t len, AppConfig& out) {
 
     if (rec.button_sound_enabled > 1 ||
         rec.hourly_chime_enabled > 1 ||
-        rec.brightness_mode > static_cast<uint8_t>(BrightnessMode::Auto) ||
-        !is_valid_step_percent(rec.brightness_percent) ||
         rec.night_enabled > 1 ||
-        rec.night_start_hour > 23 ||
-        rec.night_start_minute > 59 ||
-        rec.night_end_hour > 23 ||
-        rec.night_end_minute > 59 ||
-        rec.temp_unit > static_cast<uint8_t>(TempUnit::Fahrenheit) ||
-        rec.time_format > static_cast<uint8_t>(TimeFormat::Hour12) ||
-        !is_valid_step_percent(rec.alarm_volume_percent) ||
-        rec.alarm_melody_index >= SoundService::kAlarmPatternCount ||
         rec.alarm_enabled > 1 ||
-        rec.alarm_hour > 23 ||
-        rec.alarm_minute > 59 ||
-        rec.alarm_weekday_mask == 0 ||
-        (rec.alarm_weekday_mask & 0x80u) != 0) {
+        rec.brightness_mode > static_cast<uint8_t>(BrightnessMode::Auto) ||
+        rec.temp_unit > static_cast<uint8_t>(TempUnit::Fahrenheit) ||
+        rec.time_format > static_cast<uint8_t>(TimeFormat::Hour12)) {
         return false;
     }
 
-    out.button_sound_enabled = (rec.button_sound_enabled != 0);
-    out.hourly_chime_enabled = (rec.hourly_chime_enabled != 0);
-    out.brightness_mode = static_cast<BrightnessMode>(rec.brightness_mode);
-    out.brightness_percent = rec.brightness_percent;
-    out.night_mode.enabled = (rec.night_enabled != 0);
-    out.night_mode.start_hour = rec.night_start_hour;
-    out.night_mode.start_minute = rec.night_start_minute;
-    out.night_mode.end_hour = rec.night_end_hour;
-    out.night_mode.end_minute = rec.night_end_minute;
-    out.temp_unit = static_cast<TempUnit>(rec.temp_unit);
-    out.time_format = static_cast<TimeFormat>(rec.time_format);
-    out.alarm_volume_percent = rec.alarm_volume_percent;
-    out.alarm_melody_index = rec.alarm_melody_index;
-    out.alarm0.enabled = (rec.alarm_enabled != 0);
-    out.alarm0.hour = rec.alarm_hour;
-    out.alarm0.minute = rec.alarm_minute;
-    out.alarm0.weekday_mask = rec.alarm_weekday_mask;
+    AppConfig candidate{};
+    candidate.button_sound_enabled = (rec.button_sound_enabled != 0);
+    candidate.hourly_chime_enabled = (rec.hourly_chime_enabled != 0);
+    candidate.brightness_mode = static_cast<BrightnessMode>(rec.brightness_mode);
+    candidate.brightness_percent = rec.brightness_percent;
+    candidate.night_mode.enabled = (rec.night_enabled != 0);
+    candidate.night_mode.start_hour = rec.night_start_hour;
+    candidate.night_mode.start_minute = rec.night_start_minute;
+    candidate.night_mode.end_hour = rec.night_end_hour;
+    candidate.night_mode.end_minute = rec.night_end_minute;
+    candidate.temp_unit = static_cast<TempUnit>(rec.temp_unit);
+    candidate.time_format = static_cast<TimeFormat>(rec.time_format);
+    candidate.alarm_volume_percent = rec.alarm_volume_percent;
+    candidate.alarm_melody_index = rec.alarm_melody_index;
+    candidate.alarm0.enabled = (rec.alarm_enabled != 0);
+    candidate.alarm0.hour = rec.alarm_hour;
+    candidate.alarm0.minute = rec.alarm_minute;
+    candidate.alarm0.weekday_mask = rec.alarm_weekday_mask;
+
+    if (!candidate.is_valid()) {
+        return false;
+    }
+
+    out = candidate;
     return true;
 }
 

@@ -4,41 +4,16 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "domain/app_config.hpp"
 #include "services/alarm_service.hpp"
 #include "services/brightness_service.hpp"
 
 namespace services {
 
-enum class TempUnit : uint8_t {
-    Celsius = 0,
-    Fahrenheit = 1,
-};
-
-enum class TimeFormat : uint8_t {
-    Hour24 = 0,
-    Hour12 = 1,
-};
-
-struct NightModeConfig {
-    bool enabled = false;
-    uint8_t start_hour = 23;
-    uint8_t start_minute = 0;
-    uint8_t end_hour = 7;
-    uint8_t end_minute = 0;
-};
-
-struct AppConfig {
-    bool button_sound_enabled = false;
-    bool hourly_chime_enabled = false;
-    BrightnessMode brightness_mode = BrightnessMode::Auto;
-    uint8_t brightness_percent = 50;  // 10..100 in steps of 10
-    NightModeConfig night_mode{};
-    TempUnit temp_unit = TempUnit::Celsius;
-    TimeFormat time_format = TimeFormat::Hour24;
-    uint8_t alarm_volume_percent = 80;  // 10..100 in steps of 10
-    uint8_t alarm_melody_index = 0;     // 0..7 (1..4 classic, 5..8 melodies)
-    Alarm alarm0{};
-};
+using domain::AppConfig;
+using domain::NightModeConfig;
+using domain::TempUnit;
+using domain::TimeFormat;
 
 struct StoredConfigRecord {
     uint32_t magic;

@@ -3,11 +3,12 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "domain/app_config.hpp"
 #include "services/sound/sound_types.hpp"
 
 namespace services::sound_patterns {
 
-inline constexpr size_t kAlarmPatternCount = 8;
+inline constexpr size_t kAlarmPatternCount = domain::kAlarmMelodyCount;
 
 const SoundPattern& ui_tick();
 const SoundPattern& ui_navigate();

@@ -1,5 +1,6 @@
 #include "drivers/pwm_piezo_driver.hpp"
 
+#include "board/board.hpp"
 #include "board_pico_clock_green.hpp"
 #include "hardware/clocks.h"
 #include "hardware/gpio.h"
@@ -22,9 +23,7 @@ void PwmPiezoDriver::init() {
     pwm_slice_ = pwm_gpio_to_slice_num(board::kPinBuzzer);
     pwm_channel_ = pwm_gpio_to_channel(board::kPinBuzzer);
 
-    gpio_init(board::kPinBuzzer);
-    gpio_put(board::kPinBuzzer, 0);
-    gpio_set_dir(board::kPinBuzzer, GPIO_OUT);
+    board::init_output_pin(board::kPinBuzzer, false);
 
     pwm_config cfg = pwm_get_default_config();
     pwm_init(pwm_slice_, &cfg, false);

@@ -3,27 +3,15 @@
 #include <array>
 #include <cstdint>
 
+#include "domain/time_types.hpp"
+
 namespace drivers {
 
-struct DateTime {
-    int year = 2000;   // Full year (2000..2099 for DS3231)
-    int month = 1;     // 1..12
-    int day = 1;       // 1..31
-    int weekday = 1;   // 1=Monday .. 7=Sunday
-    int hour = 0;      // 0..23
-    int minute = 0;    // 0..59
-    int second = 0;    // 0..59
-};
-
-bool is_leap_year(int year);
-int days_in_month(int year, int month);
-
-/**
- * Returns weekday in 1..7 (1=Monday .. 7=Sunday) for a valid Gregorian date.
- */
-int compute_weekday(int year, int month, int day);
-
-bool is_valid_datetime(const DateTime& dt);
+using domain::DateTime;
+using domain::compute_weekday;
+using domain::days_in_month;
+using domain::is_leap_year;
+using domain::is_valid_datetime;
 
 bool bcd_to_dec(uint8_t bcd, uint8_t& out);
 bool dec_to_bcd(uint8_t dec, uint8_t& out);

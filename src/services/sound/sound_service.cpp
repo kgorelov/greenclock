@@ -1,26 +1,12 @@
 #include "services/sound/sound_service.hpp"
 
 #include <algorithm>
-#include <cctype>
+
+#include "domain/string_utils.hpp"
 
 namespace services {
 
 namespace {
-
-bool eq_ci(const char* a, const char* b) {
-    if (a == nullptr || b == nullptr) {
-        return false;
-    }
-    while (*a != '\0' && *b != '\0') {
-        if (std::tolower(static_cast<unsigned char>(*a)) !=
-            std::tolower(static_cast<unsigned char>(*b))) {
-            return false;
-        }
-        ++a;
-        ++b;
-    }
-    return *a == '\0' && *b == '\0';
-}
 
 uint8_t clamp_duty(uint8_t duty_percent) {
     return std::min<uint8_t>(duty_percent, 100);
@@ -145,7 +131,10 @@ void SoundService::diag_sweep(uint16_t start_hz,
 }
 
 bool SoundService::diag_suite(const char* name, uint64_t now_us) {
-    if (eq_ci(name, "freq")) {
+    if (name == nullptr) {
+        return false;
+    }
+    if (domain::eq_ci(name, "freq")) {
         static constexpr std::array<uint16_t, 8> kFreqs = {
             1600, 1800, 2000, 2200, 2400, 2600, 2800, 3000};
         uint8_t idx = 0;
@@ -159,7 +148,7 @@ bool SoundService::diag_suite(const char* name, uint64_t now_us) {
         return true;
     }
 
-    if (eq_ci(name, "duty")) {
+    if (domain::eq_ci(name, "duty")) {
         static constexpr std::array<uint8_t, 8> kDuties = {50, 40, 30, 25, 20, 15, 10, 5};
         uint8_t idx = 0;
         for (size_t i = 0; i < kDuties.size(); ++i) {
@@ -172,7 +161,7 @@ bool SoundService::diag_suite(const char* name, uint64_t now_us) {
         return true;
     }
 
-    if (eq_ci(name, "burst")) {
+    if (domain::eq_ci(name, "burst")) {
         // Compare 20/40 ms, 40/80 ms, 80/120 ms burst pairs at 2400 Hz, 50% duty.
         uint8_t idx = 0;
         diag_segments_[idx++] = {SegmentType::Tone, 2400, 2400, 20, 0, 0, 50};
@@ -192,7 +181,7 @@ bool SoundService::diag_suite(const char* name, uint64_t now_us) {
         return true;
     }
 
-    if (eq_ci(name, "move")) {
+    if (domain::eq_ci(name, "move")) {
         // Constant pitch, upward sweep, downward sweep, nearby two-tone alternation.
         uint8_t idx = 0;
         diag_segments_[idx++] = {SegmentType::Tone, 2400, 2400, 150, 0, 0, 50};

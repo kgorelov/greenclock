@@ -6,6 +6,9 @@
 #include <cstdio>
 
 #include "board_pico_clock_green.hpp"
+#include "domain/math_utils.hpp"
+#include "domain/temperature.hpp"
+#include "domain/time_types.hpp"
 #include "drivers/ds3231_codec.hpp"
 
 namespace apps {
@@ -21,39 +24,9 @@ constexpr uint64_t kHistoryValueDurationUs = 2'500'000;
 constexpr uint8_t kScreenCount = 6;
 constexpr uint8_t kSettingCount = 8;
 
-constexpr uint8_t kMaskAllDays = 0x7F;
-constexpr uint8_t kMaskWeekdays = 0x1F;
-constexpr uint8_t kMaskWeekends = 0x60;
-
-int wrap_range(int value, int min_val, int max_val) {
-    const int span = max_val - min_val + 1;
-    int offset = (value - min_val) % span;
-    if (offset < 0) {
-        offset += span;
-    }
-    return min_val + offset;
-}
-
-uint8_t cycle_day_preset(uint8_t current, int delta) {
-    int idx = 0;
-    if (current == kMaskWeekdays) {
-        idx = 1;
-    } else if (current == kMaskWeekends) {
-        idx = 2;
-    }
-    idx = wrap_range(idx + delta, 0, 2);
-    if (idx == 1) {
-        return kMaskWeekdays;
-    }
-    if (idx == 2) {
-        return kMaskWeekends;
-    }
-    return kMaskAllDays;
-}
-
 void render_weekday_mask(ui::Canvas& canvas, uint8_t mask) {
     for (int d = 1; d <= 7; ++d) {
-        if ((mask & (1u << static_cast<unsigned>(d - 1))) != 0) {
+        if (domain::weekday_mask::includes(mask, d)) {
             canvas.set_weekday(d, true);
         }
     }
@@ -529,13 +502,10 @@ void ClockApp::render_time_hhmm(ui::Canvas& canvas,
                                 bool show_minute) const {
     int disp_hour = hour;
     if (config_.time_format == services::TimeFormat::Hour12) {
-        const bool is_pm = (hour >= 12);
-        canvas.set_indicator(ui::StatusIndicator::Am, !is_pm);
-        canvas.set_indicator(ui::StatusIndicator::Pm, is_pm);
-        disp_hour = hour % 12;
-        if (disp_hour == 0) {
-            disp_hour = 12;
-        }
+        const domain::Hour12Parts parts = domain::to_12h(hour);
+        canvas.set_indicator(ui::StatusIndicator::Am, !parts.is_pm);
+        canvas.set_indicator(ui::StatusIndicator::Pm, parts.is_pm);
+        disp_hour = parts.hour;
     }
 
     if (show_hour) {
@@ -611,19 +581,9 @@ void ClockApp::render_temperature_view(ui::Canvas& canvas) {
         return;
     }
 
-    const float val = is_f ? (temp_c * 9.0f / 5.0f + 32.0f) : temp_c;
-    const int tenths = static_cast<int>(std::round(val * 10.0f));
-    const int whole = tenths / 10;
-    const int frac = std::abs(tenths % 10);
-
     char buf[10]{};
-    if (!is_f && whole >= 0 && whole <= 99) {
-        std::snprintf(buf, sizeof(buf), "%2d.%dC", whole, frac);
-        canvas.text(0, 0, buf);
-    } else {
-        std::snprintf(buf, sizeof(buf), "%2d%c", static_cast<int>(std::round(val)), is_f ? 'F' : 'C');
-        canvas.text(3, 0, buf);
-    }
+    const int x = domain::format_temperature_display(temp_c, config_.temp_unit, buf, sizeof(buf));
+    canvas.text(x, 0, buf);
 }
 
 void ClockApp::render_temp_history_view(ui::Canvas& canvas) {
@@ -637,10 +597,8 @@ void ClockApp::render_temp_history_view(ui::Canvas& canvas) {
     if (history_show_value_) {
         const bool is_f = (config_.temp_unit == services::TempUnit::Fahrenheit);
         canvas.set_indicator(is_f ? ui::StatusIndicator::Fahrenheit : ui::StatusIndicator::Celsius, true);
-        const float latest_c = history[count - 1u];
-        const float val = is_f ? (latest_c * 9.0f / 5.0f + 32.0f) : latest_c;
         char buf[10]{};
-        std::snprintf(buf, sizeof(buf), "%2d%c", static_cast<int>(std::round(val)), is_f ? 'F' : 'C');
+        domain::format_temperature_whole(history[count - 1u], config_.temp_unit, buf, sizeof(buf));
         canvas.text(3, 0, buf);
         return;
     }
@@ -698,13 +656,7 @@ void ClockApp::render_edit_alarm(ui::Canvas& canvas) {
         const bool show_min = (alarm_field_ != AlarmField::Minute || blink_visible_);
         render_time_hhmm(canvas, draft_alarm_.hour, draft_alarm_.minute, true, show_hr, show_min);
     } else if (blink_visible_) {
-        if (draft_alarm_.weekday_mask == kMaskWeekdays) {
-            canvas.text(3, 0, "M-F");
-        } else if (draft_alarm_.weekday_mask == kMaskWeekends) {
-            canvas.text(3, 0, "S-S");
-        } else {
-            canvas.text(3, 0, "ALL");
-        }
+        canvas.text(3, 0, domain::weekday_mask::preset_short_label(draft_alarm_.weekday_mask));
     }
 }
 
@@ -913,20 +865,20 @@ void ClockApp::enter_edit_setting(uint64_t now_us) {
 
 void ClockApp::adjust_time_field(int delta) {
     if (time_field_ == TimeField::Hour) {
-        draft_dt_.hour = wrap_range(draft_dt_.hour + delta, 0, 23);
+        draft_dt_.hour = domain::wrap_range(draft_dt_.hour + delta, 0, 23);
     } else {
-        draft_dt_.minute = wrap_range(draft_dt_.minute + delta, 0, 59);
+        draft_dt_.minute = domain::wrap_range(draft_dt_.minute + delta, 0, 59);
     }
 }
 
 void ClockApp::adjust_date_field(int delta) {
     if (date_field_ == DateField::Year) {
-        draft_dt_.year = wrap_range(draft_dt_.year + delta, 2000, 2099);
+        draft_dt_.year = domain::wrap_range(draft_dt_.year + delta, 2000, 2099);
     } else if (date_field_ == DateField::Month) {
-        draft_dt_.month = wrap_range(draft_dt_.month + delta, 1, 12);
+        draft_dt_.month = domain::wrap_range(draft_dt_.month + delta, 1, 12);
     } else {
         const int max_day = drivers::days_in_month(draft_dt_.year, draft_dt_.month);
-        draft_dt_.day = wrap_range(draft_dt_.day + delta, 1, max_day);
+        draft_dt_.day = domain::wrap_range(draft_dt_.day + delta, 1, max_day);
     }
     const int max_day = drivers::days_in_month(draft_dt_.year, draft_dt_.month);
     if (draft_dt_.day > max_day) {
@@ -941,13 +893,13 @@ void ClockApp::adjust_alarm_field(int delta) {
             draft_alarm_.enabled = !draft_alarm_.enabled;
             break;
         case AlarmField::Hour:
-            draft_alarm_.hour = static_cast<uint8_t>(wrap_range(static_cast<int>(draft_alarm_.hour) + delta, 0, 23));
+            draft_alarm_.hour = static_cast<uint8_t>(domain::wrap_range(static_cast<int>(draft_alarm_.hour) + delta, 0, 23));
             break;
         case AlarmField::Minute:
-            draft_alarm_.minute = static_cast<uint8_t>(wrap_range(static_cast<int>(draft_alarm_.minute) + delta, 0, 59));
+            draft_alarm_.minute = static_cast<uint8_t>(domain::wrap_range(static_cast<int>(draft_alarm_.minute) + delta, 0, 59));
             break;
         case AlarmField::Days:
-            draft_alarm_.weekday_mask = cycle_day_preset(draft_alarm_.weekday_mask, delta);
+            draft_alarm_.weekday_mask = domain::weekday_mask::cycle_preset(draft_alarm_.weekday_mask, delta);
             break;
     }
 }
@@ -966,7 +918,7 @@ void ClockApp::adjust_setting_value(int delta, uint64_t now_us) {
         case SettingItem::Brightness: {
             // 11 states: 0 = Auto, 1..10 = 10%..100%
             int idx = draft_brightness_is_auto_ ? 0 : (draft_brightness_pct_ / 10);
-            idx = wrap_range(idx + delta, 0, 10);
+            idx = domain::wrap_range(idx + delta, 0, 10);
             draft_brightness_is_auto_ = (idx == 0);
             if (!draft_brightness_is_auto_) {
                 draft_brightness_pct_ = idx * 10;
@@ -986,19 +938,19 @@ void ClockApp::adjust_setting_value(int delta, uint64_t now_us) {
                     break;
                 case NightEditField::StartHour:
                     draft_cfg_.night_mode.start_hour =
-                        static_cast<uint8_t>(wrap_range(draft_cfg_.night_mode.start_hour + delta, 0, 23));
+                        static_cast<uint8_t>(domain::wrap_range(draft_cfg_.night_mode.start_hour + delta, 0, 23));
                     break;
                 case NightEditField::StartMinute:
                     draft_cfg_.night_mode.start_minute =
-                        static_cast<uint8_t>(wrap_range(draft_cfg_.night_mode.start_minute + delta, 0, 59));
+                        static_cast<uint8_t>(domain::wrap_range(draft_cfg_.night_mode.start_minute + delta, 0, 59));
                     break;
                 case NightEditField::EndHour:
                     draft_cfg_.night_mode.end_hour =
-                        static_cast<uint8_t>(wrap_range(draft_cfg_.night_mode.end_hour + delta, 0, 23));
+                        static_cast<uint8_t>(domain::wrap_range(draft_cfg_.night_mode.end_hour + delta, 0, 23));
                     break;
                 case NightEditField::EndMinute:
                     draft_cfg_.night_mode.end_minute =
-                        static_cast<uint8_t>(wrap_range(draft_cfg_.night_mode.end_minute + delta, 0, 59));
+                        static_cast<uint8_t>(domain::wrap_range(draft_cfg_.night_mode.end_minute + delta, 0, 59));
                     break;
             }
             sound_service_.play_ui_tick(now_us);
@@ -1011,14 +963,14 @@ void ClockApp::adjust_setting_value(int delta, uint64_t now_us) {
             break;
         case SettingItem::AlarmVolume:
             draft_cfg_.alarm_volume_percent =
-                static_cast<uint8_t>(wrap_range(static_cast<int>(draft_cfg_.alarm_volume_percent) + delta * 10, 10, 100));
+                static_cast<uint8_t>(domain::wrap_range(static_cast<int>(draft_cfg_.alarm_volume_percent) + delta * 10, 10, 100));
             sound_service_.set_volume_percent(draft_cfg_.alarm_volume_percent);
             sound_service_.play_volume_sample(now_us);
             break;
         case SettingItem::AlarmSound:
             draft_cfg_.alarm_melody_index = static_cast<uint8_t>(
-                wrap_range(static_cast<int>(draft_cfg_.alarm_melody_index) + delta,
-                           0, static_cast<int>(services::SoundService::kMelodyCount) - 1));
+                domain::wrap_range(static_cast<int>(draft_cfg_.alarm_melody_index) + delta,
+                                   0, static_cast<int>(services::SoundService::kMelodyCount) - 1));
             sound_service_.set_alarm_melody(draft_cfg_.alarm_melody_index);
             sound_service_.play_melody_preview(draft_cfg_.alarm_melody_index, now_us);
             break;

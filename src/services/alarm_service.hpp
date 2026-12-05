@@ -4,18 +4,15 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "domain/app_config.hpp"
+#include "domain/time_types.hpp"
 #include "drivers/button_state_machine.hpp"
 #include "drivers/ds3231_codec.hpp"
 #include "services/sound/sound_service.hpp"
 
 namespace services {
 
-struct Alarm {
-    bool enabled = false;
-    uint8_t hour = 7;
-    uint8_t minute = 0;
-    uint8_t weekday_mask = 0x7F;  // Bit 0=Monday .. Bit 6=Sunday
-};
+using domain::Alarm;
 
 /**
  * Evaluates configured alarms against current wall-clock time, prevents
@@ -56,22 +53,10 @@ public:
     static bool matches_datetime(const Alarm& alarm, const drivers::DateTime& dt);
 
 private:
-    struct OccurrenceKey {
-        bool valid = false;
-        int year = 0;
-        int month = 0;
-        int day = 0;
-        int hour = 0;
-        int minute = 0;
-
-        bool equals(const drivers::DateTime& dt) const;
-        void set_from(const drivers::DateTime& dt);
-    };
-
     SoundService& sound_service_;
     std::array<Alarm, kMaxAlarms> alarms_{};
-    std::array<OccurrenceKey, kMaxAlarms> last_fired_{};
-    OccurrenceKey last_chime_{};
+    std::array<domain::MinuteKey, kMaxAlarms> last_fired_{};
+    domain::MinuteKey last_chime_{};
     bool hourly_chime_enabled_ = false;
     bool ringing_ = false;
     bool snoozed_ = false;

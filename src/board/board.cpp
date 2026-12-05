@@ -19,12 +19,10 @@
 
 namespace board {
 
-namespace {
-
 void init_output_pin(uint32_t pin, bool initial_level) {
-    gpio_init(pin);
     gpio_put(pin, initial_level ? 1 : 0);
     gpio_set_dir(pin, GPIO_OUT);
+    gpio_set_function(pin, GPIO_FUNC_SIO);
 }
 
 void init_input_pin_pullup(uint32_t pin) {
@@ -33,27 +31,13 @@ void init_input_pin_pullup(uint32_t pin) {
     gpio_pull_up(pin);
 }
 
-}  // namespace
-
 void Board::init() {
     stdio_init_all();
 
-    // Blank the LED matrix immediately so shift register power-on state is not displayed.
+    // Blank the LED matrix OE and silence the buzzer immediately at power-on
+    // before peripheral drivers initialize SPI, PWM, and row scanning.
     init_output_pin(kPinMatrixOe, kMatrixOeActiveLow);
-    init_output_pin(kPinMatrixLatch, false);
-    init_output_pin(kPinMatrixClk, false);
-    init_output_pin(kPinMatrixSdi, false);
-    init_output_pin(kPinMatrixRowA0, false);
-    init_output_pin(kPinMatrixRowA1, false);
-    init_output_pin(kPinMatrixRowA2, false);
-
-    // Silence the active buzzer at boot.
     init_output_pin(kPinBuzzer, false);
-
-    // Configure buttons as active-low inputs with internal pull-ups.
-    init_input_pin_pullup(kPinButtonBack);
-    init_input_pin_pullup(kPinButtonNext);
-    init_input_pin_pullup(kPinButtonSelect);
 
 #ifdef PICO_DEFAULT_LED_PIN
     init_output_pin(PICO_DEFAULT_LED_PIN, false);

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "domain/time_types.hpp"
 #include "drivers/ds3231_codec.hpp"
 
 namespace services {
@@ -27,24 +28,13 @@ public:
     size_t get_history(std::array<float, kMaxBuckets>& out) const;
 
 private:
-    struct HourKey {
-        bool valid = false;
-        int year = 0;
-        int month = 0;
-        int day = 0;
-        int hour = 0;
-
-        bool equals(const drivers::DateTime& dt) const;
-        void set_from(const drivers::DateTime& dt);
-    };
-
     void push_completed_hour(float avg_c);
 
     std::array<float, kMaxBuckets> ring_{};
     size_t ring_count_ = 0;
     size_t ring_head_ = 0;  // Next write position
 
-    HourKey current_hour_{};
+    domain::HourKey current_hour_{};
     float accum_sum_c_ = 0.0f;
     uint32_t accum_count_ = 0;
     bool has_sampled_ = false;

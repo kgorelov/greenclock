@@ -11,6 +11,8 @@ option(ENABLE_SANITIZERS "Enable ASan and UBSan for host unit tests" ON)
 set(ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 
 add_library(greenclock_host_core STATIC
+    "${ROOT_DIR}/src/domain/string_utils.cpp"
+    "${ROOT_DIR}/src/domain/time_types.cpp"
     "${ROOT_DIR}/src/drivers/button_state_machine.cpp"
     "${ROOT_DIR}/src/drivers/ds3231_codec.cpp"
     "${ROOT_DIR}/src/services/alarm_service.cpp"
@@ -57,6 +59,7 @@ function(add_host_test name source)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
+add_host_test(test_domain_utils test_domain_utils.cpp)
 add_host_test(test_datetime test_datetime.cpp)
 add_host_test(test_button_state_machine test_button_state_machine.cpp)
 add_host_test(test_alarm_matching test_alarm_matching.cpp)

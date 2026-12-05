@@ -2,14 +2,12 @@
 
 #include <cstdint>
 
+#include "domain/app_config.hpp"
 #include "drivers/light_sensor.hpp"
 
 namespace services {
 
-enum class BrightnessMode : uint8_t {
-    Manual = 0,
-    Auto = 1,
-};
+using domain::BrightnessMode;
 
 enum class NightBrightnessState : uint8_t {
     Normal = 0,

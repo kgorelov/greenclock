@@ -4,60 +4,6 @@
 
 namespace drivers {
 
-bool is_leap_year(int year) {
-    return (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
-}
-
-int days_in_month(int year, int month) {
-    static constexpr std::array<int, 12> kDays = {
-        31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
-    };
-    if (month < 1 || month > 12) {
-        return 0;
-    }
-    if (month == 2 && is_leap_year(year)) {
-        return 29;
-    }
-    return kDays[static_cast<size_t>(month - 1)];
-}
-
-int compute_weekday(int year, int month, int day) {
-    // Sakamoto's algorithm returns 0=Sunday .. 6=Saturday.
-    static constexpr std::array<int, 12> kOffsets = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
-    if (month < 3) {
-        year -= 1;
-    }
-    const int w = (year + year / 4 - year / 100 + year / 400 +
-                   kOffsets[static_cast<size_t>(month - 1)] + day) % 7;
-    return (w == 0) ? 7 : w;  // Convert to 1=Monday .. 7=Sunday
-}
-
-bool is_valid_datetime(const DateTime& dt) {
-    if (dt.year < 2000 || dt.year > 2099) {
-        return false;
-    }
-    if (dt.month < 1 || dt.month > 12) {
-        return false;
-    }
-    const int max_day = days_in_month(dt.year, dt.month);
-    if (dt.day < 1 || dt.day > max_day) {
-        return false;
-    }
-    if (dt.weekday < 1 || dt.weekday > 7) {
-        return false;
-    }
-    if (dt.hour < 0 || dt.hour > 23) {
-        return false;
-    }
-    if (dt.minute < 0 || dt.minute > 59) {
-        return false;
-    }
-    if (dt.second < 0 || dt.second > 59) {
-        return false;
-    }
-    return true;
-}
-
 bool bcd_to_dec(uint8_t bcd, uint8_t& out) {
     const uint8_t hi = (bcd >> 4) & 0x0Fu;
     const uint8_t lo = bcd & 0x0Fu;

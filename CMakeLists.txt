@@ -20,6 +20,8 @@ pico_sdk_init()
 
 add_executable(pico_clock_green
     src/main.cpp
+    src/domain/string_utils.cpp
+    src/domain/time_types.cpp
     src/board/board.cpp
     src/drivers/display_matrix.cpp
     src/drivers/button_state_machine.cpp

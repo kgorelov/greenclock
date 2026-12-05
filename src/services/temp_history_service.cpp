@@ -2,18 +2,6 @@
 
 namespace services {
 
-bool TempHistoryService::HourKey::equals(const drivers::DateTime& dt) const {
-    return valid && year == dt.year && month == dt.month && day == dt.day && hour == dt.hour;
-}
-
-void TempHistoryService::HourKey::set_from(const drivers::DateTime& dt) {
-    valid = true;
-    year = dt.year;
-    month = dt.month;
-    day = dt.day;
-    hour = dt.hour;
-}
-
 void TempHistoryService::process(const drivers::DateTime* current_time,
                                  bool temp_valid,
                                  float temp_c,
@@ -23,13 +11,13 @@ void TempHistoryService::process(const drivers::DateTime* current_time,
     }
 
     if (has_sampled_ && (now_us - last_sample_us_) < kSampleIntervalUs &&
-        current_hour_.equals(*current_time)) {
+        current_hour_.matches(*current_time)) {
         return;
     }
 
     if (!current_hour_.valid) {
         current_hour_.set_from(*current_time);
-    } else if (!current_hour_.equals(*current_time)) {
+    } else if (!current_hour_.matches(*current_time)) {
         if (accum_count_ > 0) {
             push_completed_hour(accum_sum_c_ / static_cast<float>(accum_count_));
         }

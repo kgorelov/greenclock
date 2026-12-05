@@ -2,20 +2,6 @@
 
 namespace services {
 
-bool AlarmService::OccurrenceKey::equals(const drivers::DateTime& dt) const {
-    return valid && year == dt.year && month == dt.month && day == dt.day &&
-           hour == dt.hour && minute == dt.minute;
-}
-
-void AlarmService::OccurrenceKey::set_from(const drivers::DateTime& dt) {
-    valid = true;
-    year = dt.year;
-    month = dt.month;
-    day = dt.day;
-    hour = dt.hour;
-    minute = dt.minute;
-}
-
 AlarmService::AlarmService(SoundService& sound_service) : sound_service_(sound_service) {}
 
 void AlarmService::set_alarm(size_t index, const Alarm& alarm) {
@@ -45,14 +31,7 @@ bool AlarmService::any_enabled() const {
 }
 
 bool AlarmService::matches_datetime(const Alarm& alarm, const drivers::DateTime& dt) {
-    if (!alarm.enabled) {
-        return false;
-    }
-    if (dt.weekday < 1 || dt.weekday > 7) {
-        return false;
-    }
-    const uint8_t weekday_bit = static_cast<uint8_t>(1u << static_cast<unsigned>(dt.weekday - 1));
-    if ((alarm.weekday_mask & weekday_bit) == 0) {
+    if (!alarm.enabled || !domain::weekday_mask::includes(alarm.weekday_mask, dt.weekday)) {
         return false;
     }
     return dt.hour == alarm.hour && dt.minute == alarm.minute;
@@ -80,7 +59,7 @@ void AlarmService::process(const drivers::DateTime* current_time, uint64_t now_u
         if (!matches_datetime(alarms_[i], *current_time)) {
             continue;
         }
-        if (last_fired_[i].equals(*current_time)) {
+        if (last_fired_[i].matches(*current_time)) {
             continue;
         }
         last_fired_[i].set_from(*current_time);
@@ -94,7 +73,7 @@ void AlarmService::process(const drivers::DateTime* current_time, uint64_t now_u
 
     if (!alarm_triggered && hourly_chime_enabled_ && !suppress_chime &&
         current_time->minute == 0 && current_time->second <= 2 && !ringing_) {
-        if (!last_chime_.equals(*current_time)) {
+        if (!last_chime_.matches(*current_time)) {
             last_chime_.set_from(*current_time);
             sound_service_.play_hourly_chime(now_us);
         }
