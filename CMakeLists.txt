@@ -20,6 +20,8 @@ pico_sdk_init()
 
 add_executable(pico_clock_green
     src/main.cpp
+    src/app/input_router.cpp
+    src/app/system_runtime.cpp
     src/domain/string_utils.cpp
     src/domain/time_types.cpp
     src/board/board.cpp
@@ -43,6 +45,7 @@ add_executable(pico_clock_green
     src/services/temp_history_service.cpp
     src/services/config_codec.cpp
     src/services/config_service.cpp
+    src/services/settings_coordinator.cpp
     src/services/tty_cli.cpp
     src/ui/font.cpp
     src/ui/canvas.cpp

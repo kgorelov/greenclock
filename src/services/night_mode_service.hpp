@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "drivers/ds3231_codec.hpp"
+#include "services/brightness_service.hpp"
 #include "services/config_codec.hpp"
 
 namespace services {
@@ -40,6 +41,12 @@ public:
     bool is_screen_blanked() const { return active_ && !woken_; }
     bool is_screen_dimmed_wake() const { return active_ && woken_; }
     bool is_quiet_active() const { return active_; }
+    NightBrightnessState brightness_state() const {
+        if (!active_) {
+            return NightBrightnessState::Normal;
+        }
+        return woken_ ? NightBrightnessState::WakeDim10 : NightBrightnessState::Blanked;
+    }
 
     static bool is_time_in_window(const NightModeConfig& cfg, int hour, int minute);
 

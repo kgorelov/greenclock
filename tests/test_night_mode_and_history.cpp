@@ -34,12 +34,14 @@ void test_night_mode_window_and_wake() {
     assert(nm.is_active());
     assert(nm.is_screen_blanked());
     assert(nm.is_quiet_active());
+    assert(nm.brightness_state() == services::NightBrightnessState::Blanked);
 
     // First button press wakes screen to 10% and consumes press.
     assert(nm.wake_on_button(2'000'000));
     assert(!nm.is_screen_blanked());
     assert(nm.is_screen_dimmed_wake());
     assert(nm.is_quiet_active());
+    assert(nm.brightness_state() == services::NightBrightnessState::WakeDim10);
 
     // Second press resets wake timer but does not consume.
     assert(!nm.wake_on_button(3'000'000));
@@ -54,6 +56,7 @@ void test_night_mode_window_and_wake() {
     nm.process(&day, 5'000'000 + NightModeService::kWakeDurationUs);
     assert(!nm.is_active());
     assert(!nm.is_screen_blanked());
+    assert(nm.brightness_state() == services::NightBrightnessState::Normal);
 
     // ForceOn override works during daytime.
     nm.set_override(NightOverride::ForceOn);

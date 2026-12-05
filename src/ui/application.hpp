@@ -3,9 +3,10 @@
 #include <cstdint>
 
 #include "drivers/button_state_machine.hpp"
-#include "ui/canvas.hpp"
 
 namespace ui {
+
+class Canvas;
 
 class IApplication {
 public:

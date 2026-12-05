@@ -6,13 +6,18 @@
 
 #include "domain/app_config.hpp"
 #include "domain/time_types.hpp"
-#include "drivers/button_state_machine.hpp"
 #include "drivers/ds3231_codec.hpp"
 #include "services/sound/sound_service.hpp"
 
 namespace services {
 
 using domain::Alarm;
+
+enum class AlarmState : uint8_t {
+    Idle = 0,
+    Ringing = 1,
+    Snoozed = 2,
+};
 
 /**
  * Evaluates configured alarms against current wall-clock time, prevents
@@ -38,33 +43,26 @@ public:
     void snooze(uint64_t now_us);
     void dismiss();
 
-    /**
-     * Handles button gestures while the alarm is ringing:
-     * - Short press (Click) on any button pauses (snoozes) the alarm for 5 minutes.
-     * - Long press (LongPress) on any button stops (dismisses) the alarm.
-     * All events belonging to the alarm gesture (Press/Release/Click/LongPress/Repeat)
-     * are swallowed so the underlying UI never sees them.
-     */
-    bool handle_button_event(const drivers::ButtonEvent& event, uint64_t now_us);
-
-    bool is_ringing() const { return ringing_; }
-    bool is_snoozed() const { return snoozed_; }
+    AlarmState state() const { return state_; }
+    bool is_ringing() const { return state_ == AlarmState::Ringing; }
+    bool is_snoozed() const { return state_ == AlarmState::Snoozed; }
 
     static bool matches_datetime(const Alarm& alarm, const drivers::DateTime& dt);
 
 private:
+    void start_ringing(uint64_t now_us);
+    void update_active_state(uint64_t now_us);
+    bool check_scheduled_alarms(const drivers::DateTime& current_time, uint64_t now_us);
+    void check_hourly_chime(const drivers::DateTime& current_time, uint64_t now_us, bool suppress_chime);
+
     SoundService& sound_service_;
     std::array<Alarm, kMaxAlarms> alarms_{};
     std::array<domain::MinuteKey, kMaxAlarms> last_fired_{};
     domain::MinuteKey last_chime_{};
     bool hourly_chime_enabled_ = false;
-    bool ringing_ = false;
-    bool snoozed_ = false;
+    AlarmState state_ = AlarmState::Idle;
     uint64_t ring_start_us_ = 0;
     uint64_t snooze_until_us_ = 0;
-    uint8_t button_gesture_mask_ = 0;
-    uint8_t button_action_done_mask_ = 0;
-    uint8_t button_release_seen_mask_ = 0;
 };
 
 }  // namespace services

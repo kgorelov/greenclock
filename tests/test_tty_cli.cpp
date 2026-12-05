@@ -14,6 +14,7 @@
 #include "services/clock_service.hpp"
 #include "services/config_service.hpp"
 #include "services/night_mode_service.hpp"
+#include "services/settings_coordinator.hpp"
 #include "services/sound/sound_service.hpp"
 #include "services/tty_cli.hpp"
 
@@ -76,6 +77,7 @@ struct Harness {
     tests::MemoryConfigStore config_store;
     services::ConfigService config_service{config_store};
     services::AppConfig config{};
+    services::SettingsCoordinator settings{brightness, sound, alarm, night_mode, config_service, config};
     std::vector<drivers::ButtonEvent> injected_events;
     bool ui_dirty = false;
 
@@ -88,6 +90,7 @@ struct Harness {
 
     services::TtyCli make_cli() {
         clock.init(0);
+        settings.apply();
         return services::TtyCli({
             io,
             clock,
@@ -95,7 +98,7 @@ struct Harness {
             brightness,
             sound,
             night_mode,
-            config_service,
+            settings,
             config,
             &on_inject,
             this,
@@ -196,10 +199,18 @@ void test_directory_navigation_and_partial_commands() {
     cli.process(1000);
 
     assert(h.injected_events.size() == 6);
+    assert(h.injected_events[0].button == drivers::Button::Next);
+    assert(h.injected_events[0].type == drivers::ButtonEventType::Press);
     assert(h.injected_events[1].button == drivers::Button::Next);
-    assert(h.injected_events[1].type == drivers::ButtonEventType::Click);
+    assert(h.injected_events[1].type == drivers::ButtonEventType::Release);
+    assert(h.injected_events[2].button == drivers::Button::Next);
+    assert(h.injected_events[2].type == drivers::ButtonEventType::Click);
+    assert(h.injected_events[3].button == drivers::Button::Select);
+    assert(h.injected_events[3].type == drivers::ButtonEventType::Press);
     assert(h.injected_events[4].button == drivers::Button::Select);
     assert(h.injected_events[4].type == drivers::ButtonEventType::LongPress);
+    assert(h.injected_events[5].button == drivers::Button::Select);
+    assert(h.injected_events[5].type == drivers::ButtonEventType::Release);
     assert(h.io.rebooted);
 }
 

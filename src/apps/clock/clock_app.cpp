@@ -10,6 +10,7 @@
 #include "domain/temperature.hpp"
 #include "domain/time_types.hpp"
 #include "drivers/ds3231_codec.hpp"
+#include "ui/canvas.hpp"
 
 namespace apps {
 
@@ -40,7 +41,7 @@ ClockApp::ClockApp(services::ClockService& clock_service,
                    services::SoundService& sound_service,
                    services::NightModeService& night_mode_service,
                    services::TempHistoryService& temp_history_service,
-                   services::ConfigService& config_service,
+                   services::SettingsCoordinator& settings_coordinator,
                    services::AppConfig& config)
     : clock_service_(clock_service),
       alarm_service_(alarm_service),
@@ -48,7 +49,7 @@ ClockApp::ClockApp(services::ClockService& clock_service,
       sound_service_(sound_service),
       night_mode_service_(night_mode_service),
       temp_history_service_(temp_history_service),
-      config_service_(config_service),
+      settings_coordinator_(settings_coordinator),
       config_(config) {}
 
 void ClockApp::on_enter() {
@@ -141,7 +142,7 @@ void ClockApp::handle_view_event(const drivers::ButtonEvent& event) {
                 config_.temp_unit = (config_.temp_unit == services::TempUnit::Celsius)
                                         ? services::TempUnit::Fahrenheit
                                         : services::TempUnit::Celsius;
-                config_service_.save_if_changed(config_);
+                settings_coordinator_.save_and_apply(true);
                 sound_service_.play_ui_confirm(event.timestamp_us);
                 dirty_ = true;
                 break;
@@ -1011,9 +1012,8 @@ void ClockApp::commit_date() {
 }
 
 void ClockApp::commit_alarm() {
-    alarm_service_.set_alarm(0, draft_alarm_);
     config_.alarm0 = draft_alarm_;
-    config_service_.save_if_changed(config_);
+    settings_coordinator_.save_and_apply(true);
 }
 
 void ClockApp::commit_setting() {
@@ -1025,26 +1025,14 @@ void ClockApp::commit_setting() {
                                      : services::BrightnessMode::Manual;
     draft_cfg_.brightness_percent = static_cast<uint8_t>(draft_brightness_pct_);
     config_ = draft_cfg_;
-    apply_config_to_services();
-    config_service_.save_if_changed(config_);
+    settings_coordinator_.save_and_apply(true);
 }
 
 void ClockApp::cancel_setting() {
     if (sound_service_.active_priority() == services::SoundPriority::Preview) {
         sound_service_.stop_all();
     }
-    apply_config_to_services();
-}
-
-void ClockApp::apply_config_to_services() {
-    brightness_service_.set_mode(config_.brightness_mode);
-    brightness_service_.set_manual_level(services::brightness_percent_to_level(config_.brightness_percent));
-    sound_service_.set_volume_percent(config_.alarm_volume_percent);
-    sound_service_.set_alarm_melody(config_.alarm_melody_index);
-    sound_service_.set_ui_muted(!config_.button_sound_enabled || night_mode_service_.is_quiet_active());
-    alarm_service_.set_hourly_chime_enabled(config_.hourly_chime_enabled);
-    alarm_service_.set_alarm(0, config_.alarm0);
-    night_mode_service_.set_config(config_.night_mode);
+    settings_coordinator_.apply();
 }
 
 }  // namespace apps

@@ -8,8 +8,8 @@
 #include "services/alarm_service.hpp"
 #include "services/brightness_service.hpp"
 #include "services/clock_service.hpp"
-#include "services/config_service.hpp"
 #include "services/night_mode_service.hpp"
+#include "services/settings_coordinator.hpp"
 #include "services/sound/sound_service.hpp"
 
 namespace services {
@@ -30,7 +30,7 @@ struct TtyContext {
     BrightnessService& brightness;
     SoundService& sound;
     NightModeService& night_mode;
-    ConfigService& config_service;
+    SettingsCoordinator& settings;
     AppConfig& config;
     void (*inject_button)(void* user_data, const drivers::ButtonEvent& event) = nullptr;
     void* inject_user_data = nullptr;

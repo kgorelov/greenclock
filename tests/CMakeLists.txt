@@ -11,6 +11,7 @@ option(ENABLE_SANITIZERS "Enable ASan and UBSan for host unit tests" ON)
 set(ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
 
 add_library(greenclock_host_core STATIC
+    "${ROOT_DIR}/src/app/input_router.cpp"
     "${ROOT_DIR}/src/domain/string_utils.cpp"
     "${ROOT_DIR}/src/domain/time_types.cpp"
     "${ROOT_DIR}/src/drivers/button_state_machine.cpp"
@@ -21,6 +22,7 @@ add_library(greenclock_host_core STATIC
     "${ROOT_DIR}/src/services/config_codec.cpp"
     "${ROOT_DIR}/src/services/config_service.cpp"
     "${ROOT_DIR}/src/services/night_mode_service.cpp"
+    "${ROOT_DIR}/src/services/settings_coordinator.cpp"
     "${ROOT_DIR}/src/services/temp_history_service.cpp"
     "${ROOT_DIR}/src/services/tty_cli.cpp"
     "${ROOT_DIR}/src/services/sound/midi_player.cpp"
@@ -62,6 +64,7 @@ endfunction()
 add_host_test(test_domain_utils test_domain_utils.cpp)
 add_host_test(test_datetime test_datetime.cpp)
 add_host_test(test_button_state_machine test_button_state_machine.cpp)
+add_host_test(test_input_router test_input_router.cpp)
 add_host_test(test_alarm_matching test_alarm_matching.cpp)
 add_host_test(test_brightness_and_config test_brightness_and_config.cpp)
 add_host_test(test_night_mode_and_history test_night_mode_and_history.cpp)

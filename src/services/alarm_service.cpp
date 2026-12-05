@@ -11,8 +11,8 @@ void AlarmService::set_alarm(size_t index, const Alarm& alarm) {
     alarms_[index] = alarm;
     // Allow immediate re-arming if the user edits an alarm for the current minute.
     last_fired_[index].valid = false;
-    if (!any_enabled()) {
-        snoozed_ = false;
+    if (!any_enabled() && state_ == AlarmState::Snoozed) {
+        state_ = AlarmState::Idle;
         snooze_until_us_ = 0;
     }
 }
@@ -38,133 +38,78 @@ bool AlarmService::matches_datetime(const Alarm& alarm, const drivers::DateTime&
 }
 
 void AlarmService::process(const drivers::DateTime* current_time, uint64_t now_us, bool suppress_chime) {
-    if (ringing_ && (now_us - ring_start_us_) >= kMaxRingDurationUs) {
-        dismiss();
-    }
-
-    if (snoozed_ && !ringing_ && now_us >= snooze_until_us_) {
-        snoozed_ = false;
-        snooze_until_us_ = 0;
-        ringing_ = true;
-        ring_start_us_ = now_us;
-        sound_service_.play_alarm(now_us);
-    }
-
+    update_active_state(now_us);
     if (current_time == nullptr) {
         return;
     }
-
-    bool alarm_triggered = false;
-    for (size_t i = 0; i < kMaxAlarms; ++i) {
-        if (!matches_datetime(alarms_[i], *current_time)) {
-            continue;
-        }
-        if (last_fired_[i].matches(*current_time)) {
-            continue;
-        }
-        last_fired_[i].set_from(*current_time);
-        snoozed_ = false;
-        snooze_until_us_ = 0;
-        ringing_ = true;
-        ring_start_us_ = now_us;
-        sound_service_.play_alarm(now_us);
-        alarm_triggered = true;
-    }
-
-    if (!alarm_triggered && hourly_chime_enabled_ && !suppress_chime &&
-        current_time->minute == 0 && current_time->second <= 2 && !ringing_) {
-        if (!last_chime_.matches(*current_time)) {
-            last_chime_.set_from(*current_time);
-            sound_service_.play_hourly_chime(now_us);
-        }
+    if (!check_scheduled_alarms(*current_time, now_us)) {
+        check_hourly_chime(*current_time, now_us, suppress_chime);
     }
 }
 
 void AlarmService::trigger_now(uint64_t now_us) {
-    snoozed_ = false;
-    snooze_until_us_ = 0;
-    ringing_ = true;
-    ring_start_us_ = now_us;
-    sound_service_.play_alarm(now_us);
+    start_ringing(now_us);
 }
 
 void AlarmService::snooze(uint64_t now_us) {
-    if (!ringing_) {
+    if (state_ != AlarmState::Ringing) {
         return;
     }
-    ringing_ = false;
-    snoozed_ = true;
+    state_ = AlarmState::Snoozed;
     snooze_until_us_ = now_us + kSnoozeDurationUs;
     sound_service_.stop_alarm();
 }
 
 void AlarmService::dismiss() {
-    if (!ringing_ && !snoozed_) {
+    if (state_ == AlarmState::Idle) {
         return;
     }
-    ringing_ = false;
-    snoozed_ = false;
+    state_ = AlarmState::Idle;
     snooze_until_us_ = 0;
     sound_service_.stop_alarm();
 }
 
-bool AlarmService::handle_button_event(const drivers::ButtonEvent& event, uint64_t now_us) {
-    const uint8_t btn_bit = static_cast<uint8_t>(1u << static_cast<uint8_t>(event.button));
+void AlarmService::start_ringing(uint64_t now_us) {
+    snooze_until_us_ = 0;
+    state_ = AlarmState::Ringing;
+    ring_start_us_ = now_us;
+    sound_service_.play_alarm(now_us);
+}
 
-    if (event.type == drivers::ButtonEventType::Press) {
-        if (!ringing_) {
-            return false;
-        }
-        button_gesture_mask_ = static_cast<uint8_t>(button_gesture_mask_ | btn_bit);
-        button_action_done_mask_ = static_cast<uint8_t>(button_action_done_mask_ & ~btn_bit);
-        button_release_seen_mask_ = static_cast<uint8_t>(button_release_seen_mask_ & ~btn_bit);
-        return true;
+void AlarmService::update_active_state(uint64_t now_us) {
+    if (state_ == AlarmState::Ringing && (now_us - ring_start_us_) >= kMaxRingDurationUs) {
+        dismiss();
+        return;
     }
-
-    const bool in_gesture = (button_gesture_mask_ & btn_bit) != 0;
-    if (!in_gesture && !ringing_) {
-        return false;
+    if (state_ == AlarmState::Snoozed && now_us >= snooze_until_us_) {
+        start_ringing(now_us);
     }
+}
 
-    if (event.type == drivers::ButtonEventType::LongPress) {
-        if (ringing_ && (button_action_done_mask_ & btn_bit) == 0) {
-            dismiss();
-            button_action_done_mask_ = static_cast<uint8_t>(button_action_done_mask_ | btn_bit);
+bool AlarmService::check_scheduled_alarms(const drivers::DateTime& current_time, uint64_t now_us) {
+    bool triggered = false;
+    for (size_t i = 0; i < kMaxAlarms; ++i) {
+        if (!matches_datetime(alarms_[i], current_time) || last_fired_[i].matches(current_time)) {
+            continue;
         }
-        return true;
+        last_fired_[i].set_from(current_time);
+        start_ringing(now_us);
+        triggered = true;
     }
+    return triggered;
+}
 
-    if (event.type == drivers::ButtonEventType::Repeat) {
-        return true;
+void AlarmService::check_hourly_chime(const drivers::DateTime& current_time,
+                                      uint64_t now_us,
+                                      bool suppress_chime) {
+    if (!hourly_chime_enabled_ || suppress_chime || state_ == AlarmState::Ringing) {
+        return;
     }
-
-    if (event.type == drivers::ButtonEventType::Click) {
-        if (ringing_ && (button_action_done_mask_ & btn_bit) == 0) {
-            snooze(now_us);
-            button_action_done_mask_ = static_cast<uint8_t>(button_action_done_mask_ | btn_bit);
-        }
-        if ((button_release_seen_mask_ & btn_bit) != 0 || !in_gesture) {
-            button_gesture_mask_ = static_cast<uint8_t>(button_gesture_mask_ & ~btn_bit);
-            button_action_done_mask_ = static_cast<uint8_t>(button_action_done_mask_ & ~btn_bit);
-            button_release_seen_mask_ = static_cast<uint8_t>(button_release_seen_mask_ & ~btn_bit);
-        }
-        return true;
+    if (current_time.minute != 0 || current_time.second > 2 || last_chime_.matches(current_time)) {
+        return;
     }
-
-    if (event.type == drivers::ButtonEventType::Release) {
-        if (!in_gesture) {
-            return true;
-        }
-        button_release_seen_mask_ = static_cast<uint8_t>(button_release_seen_mask_ | btn_bit);
-        if ((button_action_done_mask_ & btn_bit) != 0) {
-            button_gesture_mask_ = static_cast<uint8_t>(button_gesture_mask_ & ~btn_bit);
-            button_action_done_mask_ = static_cast<uint8_t>(button_action_done_mask_ & ~btn_bit);
-            button_release_seen_mask_ = static_cast<uint8_t>(button_release_seen_mask_ & ~btn_bit);
-        }
-        return true;
-    }
-
-    return false;
+    last_chime_.set_from(current_time);
+    sound_service_.play_hourly_chime(now_us);
 }
 
 }  // namespace services

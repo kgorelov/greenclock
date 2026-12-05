@@ -807,7 +807,7 @@ void TtyCli::handle_watch_char(int ch) {
 void TtyCli::handle_import_line(const char* line, uint64_t now_us) {
     if (line[0] == '\0' || std::strcmp(line, ".") == 0) {
         mode_ = CliMode::Command;
-        ctx_.config_service.save_if_changed(ctx_.config);
+        ctx_.settings.save_and_apply(true);
         ctx_.io.write_str("Import complete.\r\n");
         print_prompt();
         return;
@@ -1717,22 +1717,17 @@ void TtyCli::inject_button_sequence(drivers::Button btn, bool long_press, uint64
         return;
     }
     ctx_.inject_button(ctx_.inject_user_data, {btn, drivers::ButtonEventType::Press, now_us});
-    ctx_.inject_button(ctx_.inject_user_data,
-                       {btn, long_press ? drivers::ButtonEventType::LongPress : drivers::ButtonEventType::Click, now_us});
-    ctx_.inject_button(ctx_.inject_user_data, {btn, drivers::ButtonEventType::Release, now_us});
+    if (long_press) {
+        ctx_.inject_button(ctx_.inject_user_data, {btn, drivers::ButtonEventType::LongPress, now_us});
+        ctx_.inject_button(ctx_.inject_user_data, {btn, drivers::ButtonEventType::Release, now_us});
+    } else {
+        ctx_.inject_button(ctx_.inject_user_data, {btn, drivers::ButtonEventType::Release, now_us});
+        ctx_.inject_button(ctx_.inject_user_data, {btn, drivers::ButtonEventType::Click, now_us});
+    }
 }
 
 void TtyCli::apply_and_save(bool persist) {
-    ctx_.brightness.set_mode(ctx_.config.brightness_mode);
-    ctx_.brightness.set_manual_level(brightness_percent_to_level(ctx_.config.brightness_percent));
-    ctx_.sound.set_volume_percent(ctx_.config.alarm_volume_percent);
-    ctx_.sound.set_alarm_melody(ctx_.config.alarm_melody_index);
-    ctx_.alarm.set_hourly_chime_enabled(ctx_.config.hourly_chime_enabled);
-    ctx_.alarm.set_alarm(0, ctx_.config.alarm0);
-    ctx_.night_mode.set_config(ctx_.config.night_mode);
-    if (persist) {
-        ctx_.config_service.save_if_changed(ctx_.config);
-    }
+    ctx_.settings.save_and_apply(persist);
     notify_ui();
 }
 

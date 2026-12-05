@@ -2,19 +2,15 @@
 #include <cstdio>
 #include <cstring>
 
-#include "drivers/button_state_machine.hpp"
 #include "drivers/ds3231_codec.hpp"
 #include "drivers/pwm_piezo_driver.hpp"
 #include "services/alarm_service.hpp"
 #include "services/sound/sound_service.hpp"
 
-using drivers::Button;
-using drivers::ButtonEvent;
-using drivers::ButtonEventType;
-using drivers::ButtonStateMachine;
 using drivers::DateTime;
 using services::Alarm;
 using services::AlarmService;
+using services::AlarmState;
 using services::SoundPriority;
 using services::SoundService;
 
@@ -159,117 +155,55 @@ void test_melodies_volume_and_hourly_chime() {
     assert(sound.active_priority() == SoundPriority::Alarm);
 }
 
-void test_snooze_long_press_stop_and_button_swallowing() {
+void test_snooze_and_dismiss_state_machine() {
     MockPiezo piezo;
     SoundService sound(piezo);
     AlarmService alarms(sound);
-    ButtonStateMachine bsm;
 
-    // 1. Hardware short press (Press -> Release -> Click) on Back snoozes for 5 min and swallows all events.
     uint64_t t = 1'000'000ULL;
-    bsm.update({false, false, false}, t);
-    t += 50'000ULL;
+    assert(alarms.state() == AlarmState::Idle);
 
     alarms.trigger_now(t);
+    assert(alarms.state() == AlarmState::Ringing);
     assert(alarms.is_ringing());
     assert(!alarms.is_snoozed());
     assert(piezo.active);
 
-    // Press Back
-    bsm.update({true, false, false}, t);
-    t += 35'000ULL;
-    bsm.update({true, false, false}, t);  // Debounced Press emitted
-    t += 80'000ULL;
-    // Release Back (< 600 ms -> emits Release + Click)
-    bsm.update({false, false, false}, t);
-    t += 35'000ULL;
-    bsm.update({false, false, false}, t);
-
-    int leaked_events = 0;
-    ButtonEvent ev{};
-    while (bsm.pop_event(ev)) {
-        if (!alarms.handle_button_event(ev, ev.timestamp_us)) {
-            ++leaked_events;
-        }
-    }
-    assert(leaked_events == 0);
+    // Snooze stops sound for kSnoozeDurationUs (5 minutes).
+    alarms.snooze(t + 100'000ULL);
+    assert(alarms.state() == AlarmState::Snoozed);
     assert(!alarms.is_ringing());
     assert(alarms.is_snoozed());
     assert(!piezo.active);
 
-    // Next normal press while snoozed is NOT swallowed (normal UI navigation works).
-    t += 100'000ULL;
-    bsm.update({true, false, false}, t);
-    t += 35'000ULL;
-    bsm.update({true, false, false}, t);
-    t += 50'000ULL;
-    bsm.update({false, false, false}, t);
-    t += 35'000ULL;
-    bsm.update({false, false, false}, t);
-    int normal_events = 0;
-    while (bsm.pop_event(ev)) {
-        if (!alarms.handle_button_event(ev, ev.timestamp_us)) {
-            ++normal_events;
-        }
-    }
-    assert(normal_events == 3);  // Press + Release + Click delivered to UI
-
-    // 2. Just before 5 minutes -> still snoozed; at 5 minutes -> alarm resumes!
-    const uint64_t snooze_start = 1'165'000ULL;
+    const uint64_t snooze_start = t + 100'000ULL;
     alarms.process(nullptr, snooze_start + AlarmService::kSnoozeDurationUs - 1'000'000ULL);
-    assert(!alarms.is_ringing());
-    assert(alarms.is_snoozed());
+    assert(alarms.state() == AlarmState::Snoozed);
 
     alarms.process(nullptr, snooze_start + AlarmService::kSnoozeDurationUs + 500'000ULL);
+    assert(alarms.state() == AlarmState::Ringing);
     assert(alarms.is_ringing());
     assert(!alarms.is_snoozed());
     assert(piezo.active);
 
-    // 3. Hardware long press (Press -> LongPress -> Repeat -> Release) on Next stops alarm completely.
-    t = snooze_start + AlarmService::kSnoozeDurationUs + 1'000'000ULL;
-    bsm.update({false, true, false}, t);
-    t += 35'000ULL;
-    bsm.update({false, true, false}, t);  // Press
-    t += 650'000ULL;
-    bsm.update({false, true, false}, t);  // LongPress
-    t += 200'000ULL;
-    bsm.update({false, true, false}, t);  // Repeat
-    bsm.update({false, false, false}, t + 10'000ULL);
-    t += 50'000ULL;
-    bsm.update({false, false, false}, t);  // Release
-
-    leaked_events = 0;
-    while (bsm.pop_event(ev)) {
-        if (!alarms.handle_button_event(ev, ev.timestamp_us)) {
-            ++leaked_events;
-        }
-    }
-    assert(leaked_events == 0);
+    // Dismiss returns to Idle and remains stopped after 5+ more minutes.
+    alarms.dismiss();
+    assert(alarms.state() == AlarmState::Idle);
     assert(!alarms.is_ringing());
     assert(!alarms.is_snoozed());
     assert(!piezo.active);
 
-    // Remains stopped after 5+ more minutes.
-    alarms.process(nullptr, t + AlarmService::kSnoozeDurationUs + 1'000'000ULL);
-    assert(!alarms.is_ringing());
-    assert(!alarms.is_snoozed());
-
-    // 4. TTY CLI ordering (Press -> Click -> Release and Press -> LongPress -> Release) also works cleanly.
-    t += 1'000'000ULL;
-    alarms.trigger_now(t);
-    assert(alarms.handle_button_event({Button::Select, ButtonEventType::Press, t}, t));
-    assert(alarms.handle_button_event({Button::Select, ButtonEventType::Click, t}, t));
-    assert(alarms.handle_button_event({Button::Select, ButtonEventType::Release, t}, t));
-    assert(!alarms.is_ringing() && alarms.is_snoozed());
-    // Subsequent event passes through
-    assert(!alarms.handle_button_event({Button::Select, ButtonEventType::Press, t + 1000}, t + 1000));
-    assert(!alarms.handle_button_event({Button::Select, ButtonEventType::Click, t + 1000}, t + 1000));
-    assert(!alarms.handle_button_event({Button::Select, ButtonEventType::Release, t + 1000}, t + 1000));
+    alarms.process(nullptr, snooze_start + 2 * AlarmService::kSnoozeDurationUs);
+    assert(alarms.state() == AlarmState::Idle);
 
     // Disabling all alarms cancels snooze.
+    alarms.trigger_now(t + 10'000'000ULL);
+    alarms.snooze(t + 10'100'000ULL);
+    assert(alarms.is_snoozed());
     Alarm disabled{};
     disabled.enabled = false;
     alarms.set_alarm(0, disabled);
+    assert(alarms.state() == AlarmState::Idle);
     assert(!alarms.is_snoozed());
 }
 
@@ -279,7 +213,7 @@ int main() {
     test_weekday_matching();
     test_duplicate_suppression_within_same_minute();
     test_melodies_volume_and_hourly_chime();
-    test_snooze_long_press_stop_and_button_swallowing();
+    test_snooze_and_dismiss_state_machine();
 
     std::printf("All alarm matching and sound service tests passed.\n");
     return 0;

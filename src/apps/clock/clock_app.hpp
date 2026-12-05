@@ -5,8 +5,8 @@
 #include "services/alarm_service.hpp"
 #include "services/brightness_service.hpp"
 #include "services/clock_service.hpp"
-#include "services/config_service.hpp"
 #include "services/night_mode_service.hpp"
+#include "services/settings_coordinator.hpp"
 #include "services/sound/sound_service.hpp"
 #include "services/temp_history_service.hpp"
 #include "ui/application.hpp"
@@ -25,7 +25,7 @@ public:
              services::SoundService& sound_service,
              services::NightModeService& night_mode_service,
              services::TempHistoryService& temp_history_service,
-             services::ConfigService& config_service,
+             services::SettingsCoordinator& settings_coordinator,
              services::AppConfig& config);
 
     void on_enter() override;
@@ -101,7 +101,6 @@ private:
     void commit_alarm();
     void commit_setting();
     void cancel_setting();
-    void apply_config_to_services();
 
     void render_clock_view(ui::Canvas& canvas);
     void render_alarm_view(ui::Canvas& canvas);
@@ -123,7 +122,7 @@ private:
     services::SoundService& sound_service_;
     services::NightModeService& night_mode_service_;
     services::TempHistoryService& temp_history_service_;
-    services::ConfigService& config_service_;
+    services::SettingsCoordinator& settings_coordinator_;
     services::AppConfig& config_;
 
     Screen screen_ = Screen::Clock;
