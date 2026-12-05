@@ -6,6 +6,10 @@
 
 #include "cli/cli_types.hpp"
 
+namespace services {
+class SoundDiagnostics;
+}
+
 namespace cli {
 
 bool handle_interactive_char(int ch, uint64_t now_us, CliServices& services, CliWriter& out);
@@ -24,6 +28,7 @@ void cmd_sounds_action(std::string_view cmd,
                        size_t argc,
                        uint64_t now_us,
                        CliServices& services,
+                       services::SoundDiagnostics& diag,
                        CliWriter& out);
 
 void cmd_nightmode_switch(const std::string_view* args,

@@ -11,7 +11,7 @@
 namespace services {
 
 TtyCli::TtyCli(TtyContext ctx)
-    : ctx_(ctx), writer_(ctx_.io), editor_(ctx_.io) {}
+    : ctx_(ctx), writer_(ctx_.io), editor_(ctx_.io), sound_diag_(ctx_.sound) {}
 
 void TtyCli::print_prompt() {
     writer_.fmt("[admin@GreenClock] %s> ", cli::dir_path(cwd_));
@@ -222,7 +222,7 @@ void TtyCli::dispatch_dir_command(DirId dir,
         mode_ = cli::CliMode::Import;
         writer_.write("Paste configuration commands (empty line or '.' to finish):\r\n");
     } else if (dir == DirId::SettingsSounds) {
-        cli::cmd_sounds_action(cmd, args, argc, now_us, ctx_, writer_);
+        cli::cmd_sounds_action(cmd, args, argc, now_us, ctx_, sound_diag_, writer_);
     } else if (dir == DirId::SettingsNightMode && domain::eq_ci(cmd, "switch")) {
         cli::cmd_nightmode_switch(args, argc, ctx_, writer_);
     } else if (dir == DirId::System) {

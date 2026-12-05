@@ -3,25 +3,36 @@
 #include "cli/cli_schema.hpp"
 #include "domain/string_utils.hpp"
 #include "domain/temperature.hpp"
+#include "services/sound/sound_diagnostics.hpp"
 #include "services/tty_cli.hpp"
 
 namespace cli {
 
 namespace {
 
-using DiagHandler = void (*)(const std::string_view*, size_t, uint64_t, CliServices&, CliWriter&);
+using DiagHandler = void (*)(const std::string_view*, size_t, uint64_t, CliServices&, services::SoundDiagnostics&, CliWriter&);
 
-void diag_dc(const std::string_view* args, size_t argc, uint64_t now_us, CliServices& s, CliWriter& out) {
+void diag_dc(const std::string_view* args,
+             size_t argc,
+             uint64_t now_us,
+             CliServices&,
+             services::SoundDiagnostics& diag,
+             CliWriter& out) {
     uint16_t ms = 0;
     if (argc < 1 || !domain::parse_u16_range(args[0], 1, 5000, ms)) {
         out.write("Usage: diag dc <1..5000 ms>\r\n");
         return;
     }
-    s.sound.diag_dc(ms, now_us);
+    diag.dc(ms, now_us);
     out.fmt("Diag DC high: %u ms\r\n", ms);
 }
 
-void diag_tone(const std::string_view* args, size_t argc, uint64_t now_us, CliServices& s, CliWriter& out) {
+void diag_tone(const std::string_view* args,
+               size_t argc,
+               uint64_t now_us,
+               CliServices&,
+               services::SoundDiagnostics& diag,
+               CliWriter& out) {
     uint16_t freq = 0, duty = 0, ms = 0;
     if (argc < 3 ||
         !domain::parse_u16_range(args[0], 200, 50000, freq) ||
@@ -30,11 +41,16 @@ void diag_tone(const std::string_view* args, size_t argc, uint64_t now_us, CliSe
         out.write("Usage: diag tone <200..50000 hz> <1..100 pct> <1..5000 ms>\r\n");
         return;
     }
-    s.sound.diag_tone(freq, static_cast<uint8_t>(duty), ms, now_us);
+    diag.tone(freq, static_cast<uint8_t>(duty), ms, now_us);
     out.fmt("Diag tone: %u Hz @ %u%% for %u ms\r\n", freq, duty, ms);
 }
 
-void diag_burst(const std::string_view* args, size_t argc, uint64_t now_us, CliServices& s, CliWriter& out) {
+void diag_burst(const std::string_view* args,
+                size_t argc,
+                uint64_t now_us,
+                CliServices&,
+                services::SoundDiagnostics& diag,
+                CliWriter& out) {
     uint16_t freq = 0, duty = 0, on_ms = 0, off_ms = 0, count = 0;
     if (argc < 5 ||
         !domain::parse_u16_range(args[0], 200, 50000, freq) ||
@@ -45,11 +61,16 @@ void diag_burst(const std::string_view* args, size_t argc, uint64_t now_us, CliS
         out.write("Usage: diag burst <freq_hz> <duty_pct> <on_ms> <off_ms> <1..8>\r\n");
         return;
     }
-    s.sound.diag_burst(freq, static_cast<uint8_t>(duty), on_ms, off_ms, static_cast<uint8_t>(count), now_us);
+    diag.burst(freq, static_cast<uint8_t>(duty), on_ms, off_ms, static_cast<uint8_t>(count), now_us);
     out.fmt("Diag burst: %u Hz @ %u%% (%u ms on / %u ms off x%u)\r\n", freq, duty, on_ms, off_ms, count);
 }
 
-void diag_sweep(const std::string_view* args, size_t argc, uint64_t now_us, CliServices& s, CliWriter& out) {
+void diag_sweep(const std::string_view* args,
+                size_t argc,
+                uint64_t now_us,
+                CliServices&,
+                services::SoundDiagnostics& diag,
+                CliWriter& out) {
     uint16_t start_hz = 0, end_hz = 0, duty = 0, ms = 0;
     if (argc < 4 ||
         !domain::parse_u16_range(args[0], 200, 50000, start_hz) ||
@@ -59,11 +80,16 @@ void diag_sweep(const std::string_view* args, size_t argc, uint64_t now_us, CliS
         out.write("Usage: diag sweep <start_hz> <end_hz> <duty_pct> <ms>\r\n");
         return;
     }
-    s.sound.diag_sweep(start_hz, end_hz, static_cast<uint8_t>(duty), ms, now_us);
+    diag.sweep(start_hz, end_hz, static_cast<uint8_t>(duty), ms, now_us);
     out.fmt("Diag sweep: %u -> %u Hz @ %u%% over %u ms\r\n", start_hz, end_hz, duty, ms);
 }
 
-void diag_env(const std::string_view* args, size_t argc, uint64_t, CliServices& s, CliWriter& out) {
+void diag_env(const std::string_view* args,
+              size_t argc,
+              uint64_t,
+              CliServices& s,
+              services::SoundDiagnostics&,
+              CliWriter& out) {
     if (argc < 1) {
         out.write("Usage: diag env <none|duty|burst>\r\n");
         return;
@@ -82,16 +108,17 @@ void diag_env(const std::string_view* args, size_t argc, uint64_t, CliServices& 
     out.fmt("Envelope mode set to %.*s\r\n", static_cast<int>(args[0].size()), args[0].data());
 }
 
-void diag_suite(const std::string_view* args, size_t argc, uint64_t now_us, CliServices& s, CliWriter& out) {
-    char suite_name[16]{};
-    if (argc < 1 || args[0].size() >= sizeof(suite_name)) {
+void diag_suite(const std::string_view* args,
+                size_t argc,
+                uint64_t now_us,
+                CliServices&,
+                services::SoundDiagnostics& diag,
+                CliWriter& out) {
+    if (argc < 1) {
         out.write("Usage: diag suite <freq|duty|burst|move>\r\n");
         return;
     }
-    for (size_t i = 0; i < args[0].size(); ++i) {
-        suite_name[i] = args[0][i];
-    }
-    if (!s.sound.diag_suite(suite_name, now_us)) {
+    if (!diag.suite(args[0], now_us)) {
         out.write("Usage: diag suite <freq|duty|burst|move>\r\n");
         return;
     }
@@ -124,6 +151,7 @@ void handle_diag(const std::string_view* args,
                  size_t argc,
                  uint64_t now_us,
                  CliServices& services,
+                 services::SoundDiagnostics& diag,
                  CliWriter& out) {
     if (argc < 1) {
         out.write(
@@ -138,7 +166,7 @@ void handle_diag(const std::string_view* args,
     }
     for (const auto& entry : kDiagTable) {
         if (domain::eq_ci(args[0], entry.name)) {
-            entry.handler(args + 1, argc - 1, now_us, services, out);
+            entry.handler(args + 1, argc - 1, now_us, services, diag, out);
             return;
         }
     }
@@ -245,6 +273,7 @@ void cmd_sounds_action(std::string_view cmd,
                        size_t argc,
                        uint64_t now_us,
                        CliServices& services,
+                       services::SoundDiagnostics& diag,
                        CliWriter& out) {
     if (domain::eq_ci(cmd, "list")) {
         for (uint8_t i = 0; i < services::SoundService::kMelodyCount; ++i) {
@@ -284,7 +313,7 @@ void cmd_sounds_action(std::string_view cmd,
         return;
     }
     if (domain::eq_ci(cmd, "diag")) {
-        handle_diag(args, argc, now_us, services, out);
+        handle_diag(args, argc, now_us, services, diag, out);
     }
 }
 

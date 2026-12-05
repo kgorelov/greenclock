@@ -31,10 +31,14 @@ add_library(greenclock_host_core STATIC
     "${ROOT_DIR}/src/cli/cli_completer.cpp"
     "${ROOT_DIR}/src/cli/cli_modes.cpp"
     "${ROOT_DIR}/src/services/sound/midi_player.cpp"
+    "${ROOT_DIR}/src/services/sound/modulation.cpp"
+    "${ROOT_DIR}/src/services/sound/smf_reader.cpp"
+    "${ROOT_DIR}/src/services/sound/sound_diagnostics.cpp"
     "${ROOT_DIR}/src/services/sound/sound_engine.cpp"
     "${ROOT_DIR}/src/services/sound/sound_patterns.cpp"
     "${ROOT_DIR}/src/services/sound/sound_service.cpp"
     "${ROOT_DIR}/src/services/sound/synth_patch.cpp"
+    "${ROOT_DIR}/src/services/sound/voice_pool.cpp"
     "${ROOT_DIR}/src/ui/canvas.cpp"
     "${ROOT_DIR}/src/ui/field_editor.cpp"
     "${ROOT_DIR}/src/ui/font.cpp"
@@ -86,6 +90,7 @@ add_host_test(test_brightness_and_config test_brightness_and_config.cpp)
 add_host_test(test_night_mode_and_history test_night_mode_and_history.cpp)
 add_host_test(test_pwm_piezo_driver test_pwm_piezo_driver.cpp)
 add_host_test(test_sound_engine test_sound_engine.cpp)
+add_host_test(test_smf_reader test_smf_reader.cpp)
 add_host_test(test_tty_cli test_tty_cli.cpp)
 add_host_test(test_line_editor test_line_editor.cpp)
 add_host_test(test_cli_completer test_cli_completer.cpp)

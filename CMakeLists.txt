@@ -35,10 +35,14 @@ add_executable(pico_clock_green
     src/drivers/flash_config_store.cpp
     src/services/clock_service.cpp
     src/services/sound/midi_player.cpp
+    src/services/sound/modulation.cpp
+    src/services/sound/smf_reader.cpp
+    src/services/sound/sound_diagnostics.cpp
     src/services/sound/sound_engine.cpp
     src/services/sound/sound_patterns.cpp
     src/services/sound/sound_service.cpp
     src/services/sound/synth_patch.cpp
+    src/services/sound/voice_pool.cpp
     src/services/alarm_service.cpp
     src/services/brightness_service.cpp
     src/services/night_mode_service.cpp

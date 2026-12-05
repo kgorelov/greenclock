@@ -4,6 +4,7 @@
 
 #include "cli/cli_types.hpp"
 #include "cli/line_editor.hpp"
+#include "services/sound/sound_diagnostics.hpp"
 
 namespace services {
 
@@ -56,6 +57,7 @@ private:
     TtyContext ctx_;
     cli::CliWriter writer_;
     cli::LineEditor editor_;
+    SoundDiagnostics sound_diag_;
     DirId cwd_ = DirId::Root;
     cli::CliMode mode_ = cli::CliMode::Command;
     uint64_t last_watch_us_ = 0;

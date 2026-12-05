@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -21,9 +20,9 @@ public:
     // Settings
     void set_volume_percent(uint8_t percent);      // 10..100
     uint8_t volume_percent() const { return volume_percent_; }
-    void set_alarm_melody(uint8_t index);          // 0..3
+    void set_alarm_melody(uint8_t index);          // 0..7
     uint8_t alarm_melody() const { return alarm_melody_; }
-    static const char* melody_name(uint8_t index); // "gentle", "classic", "chime", "urgent"
+    static const char* melody_name(uint8_t index);
 
     void set_ui_muted(bool muted) { ui_muted_ = muted; }
     bool ui_muted() const { return ui_muted_; }
@@ -39,25 +38,10 @@ public:
     void play_volume_sample(uint64_t now_us);
     void play_hourly_chime(uint64_t now_us);
     void play_melody_preview(uint8_t index, uint64_t now_us);
+    void play_preview_segments(const SoundSegment* segments, uint16_t count, uint64_t now_us);
     void play_alarm(uint64_t now_us);
     void stop_alarm();
     void stop_all();
-
-    // Hardware characterisation & diagnostic hooks (Preview priority, 100% scale)
-    void diag_dc(uint16_t duration_ms, uint64_t now_us);
-    void diag_tone(uint16_t freq_hz, uint8_t duty_percent, uint16_t duration_ms, uint64_t now_us);
-    void diag_burst(uint16_t freq_hz,
-                    uint8_t duty_percent,
-                    uint16_t on_ms,
-                    uint16_t off_ms,
-                    uint8_t count,
-                    uint64_t now_us);
-    void diag_sweep(uint16_t start_hz,
-                    uint16_t end_hz,
-                    uint8_t duty_percent,
-                    uint16_t duration_ms,
-                    uint64_t now_us);
-    bool diag_suite(const char* name, uint64_t now_us);
 
     void set_envelope_mode(EnvelopeMode mode) { engine_.set_envelope_mode(mode); }
     EnvelopeMode envelope_mode() const { return engine_.envelope_mode(); }
@@ -67,13 +51,10 @@ public:
     bool is_playing() const { return engine_.is_playing(); }
 
 private:
-    void play_diag_segments(uint8_t count, uint64_t now_us);
-
     SoundEngine engine_;
     uint8_t volume_percent_ = 80;
     uint8_t alarm_melody_ = 0;
     bool ui_muted_ = false;
-    std::array<SoundSegment, 16> diag_segments_{};
 };
 
 }  // namespace services

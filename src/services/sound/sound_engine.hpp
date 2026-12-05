@@ -51,6 +51,9 @@ public:
     }
 
 private:
+    void process_midi(uint64_t now_us);
+    void process_segments(uint64_t now_us);
+    bool advance_segment_cursor(uint64_t now_us);
     uint8_t compute_drive_duty(uint32_t freq_hz,
                                uint8_t nominal_duty_percent,
                                uint8_t volume_percent,
