@@ -28,6 +28,7 @@ add_executable(pico_clock_green
     src/drivers/light_sensor.cpp
     src/drivers/ds3231_codec.cpp
     src/drivers/ds3231.cpp
+    src/drivers/flash_config_store.cpp
     src/services/clock_service.cpp
     src/services/sound/midi_player.cpp
     src/services/sound/sound_engine.cpp

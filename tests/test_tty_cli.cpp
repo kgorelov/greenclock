@@ -5,9 +5,10 @@
 #include <vector>
 
 #include "drivers/button_state_machine.hpp"
-#include "drivers/ds3231.hpp"
 #include "drivers/light_sensor.hpp"
 #include "drivers/pwm_piezo_driver.hpp"
+#include "fakes/in_memory_rtc.hpp"
+#include "fakes/memory_config_store.hpp"
 #include "services/alarm_service.hpp"
 #include "services/brightness_service.hpp"
 #include "services/clock_service.hpp"
@@ -15,36 +16,6 @@
 #include "services/night_mode_service.hpp"
 #include "services/sound/sound_service.hpp"
 #include "services/tty_cli.hpp"
-
-namespace drivers {
-static DateTime g_mock_rtc{2026, 11, 29, 7, 14, 0, 0};
-
-bool Ds3231::begin() { return true; }
-bool Ds3231::read(DateTime& out) {
-    out = g_mock_rtc;
-    return true;
-}
-bool Ds3231::set(const DateTime& value) {
-    g_mock_rtc = value;
-    return true;
-}
-bool Ds3231::read_temperature_c(float& out) {
-    out = 23.5f;
-    return true;
-}
-}  // namespace drivers
-
-namespace services {
-bool ConfigService::load(AppConfig& out) {
-    out = AppConfig{};
-    return false;
-}
-bool ConfigService::save_if_changed(const AppConfig& cfg) {
-    last_saved_ = cfg;
-    has_loaded_ = true;
-    return true;
-}
-}  // namespace services
 
 namespace {
 
@@ -94,7 +65,7 @@ public:
 
 struct Harness {
     MockTtyIo io;
-    drivers::Ds3231 rtc;
+    tests::InMemoryRtc rtc;
     services::ClockService clock{rtc};
     MockPiezo piezo;
     services::SoundService sound{piezo};
@@ -102,7 +73,8 @@ struct Harness {
     MockLightSensor ldr;
     services::BrightnessService brightness{ldr};
     services::NightModeService night_mode;
-    services::ConfigService config_service;
+    tests::MemoryConfigStore config_store;
+    services::ConfigService config_service{config_store};
     services::AppConfig config{};
     std::vector<drivers::ButtonEvent> injected_events;
     bool ui_dirty = false;

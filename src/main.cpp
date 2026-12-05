@@ -6,6 +6,7 @@
 #include "drivers/buttons.hpp"
 #include "drivers/display_matrix.hpp"
 #include "drivers/ds3231.hpp"
+#include "drivers/flash_config_store.hpp"
 #include "drivers/light_sensor.hpp"
 #include "drivers/pwm_piezo_driver.hpp"
 #include "hardware/sync.h"
@@ -91,7 +92,8 @@ int main() {
     services::BrightnessService brightness_service(light_sensor);
     services::NightModeService night_mode_service;
     services::TempHistoryService temp_history_service;
-    services::ConfigService config_service;
+    drivers::FlashConfigStore config_store;
+    services::ConfigService config_service(config_store);
 
     services::AppConfig app_config{};
     config_service.load(app_config);

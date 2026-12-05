@@ -1,29 +1,10 @@
 #include "services/config_service.hpp"
 
 #include <array>
-#include <cstring>
-
-#include "hardware/flash.h"
-#include "hardware/regs/addressmap.h"
-#include "pico/flash.h"
 
 namespace services {
 
 namespace {
-
-constexpr uint32_t kConfigFlashOffset = PICO_FLASH_SIZE_BYTES - FLASH_SECTOR_SIZE;
-
-struct FlashWriteParams {
-    uint32_t offset;
-    const uint8_t* page_data;
-    size_t page_size;
-};
-
-void flash_write_callback(void* param) {
-    const auto* p = static_cast<const FlashWriteParams*>(param);
-    flash_range_erase(p->offset, FLASH_SECTOR_SIZE);
-    flash_range_program(p->offset, p->page_data, p->page_size);
-}
 
 bool configs_equal(const AppConfig& a, const AppConfig& b) {
     return a.button_sound_enabled == b.button_sound_enabled &&
@@ -47,10 +28,13 @@ bool configs_equal(const AppConfig& a, const AppConfig& b) {
 
 }  // namespace
 
+ConfigService::ConfigService(drivers::IConfigStore& store) : store_(store) {}
+
 bool ConfigService::load(AppConfig& out) {
-    const auto* flash_ptr = reinterpret_cast<const uint8_t*>(XIP_BASE + kConfigFlashOffset);
+    std::array<uint8_t, drivers::IConfigStore::kPageSize> page{};
     AppConfig loaded{};
-    if (!deserialize_config(flash_ptr, FLASH_PAGE_SIZE, loaded)) {
+    if (!store_.read_page(page.data(), page.size()) ||
+        !deserialize_config(page.data(), page.size(), loaded)) {
         out = AppConfig{};
         last_saved_ = out;
         has_loaded_ = false;
@@ -67,12 +51,10 @@ bool ConfigService::save_if_changed(const AppConfig& cfg) {
         return true;
     }
 
-    std::array<uint8_t, FLASH_PAGE_SIZE> page{};
+    std::array<uint8_t, drivers::IConfigStore::kPageSize> page{};
     serialize_config(cfg, page);
 
-    FlashWriteParams params{kConfigFlashOffset, page.data(), page.size()};
-    const int rc = flash_safe_execute(&flash_write_callback, &params, 100);
-    if (rc != PICO_OK) {
+    if (!store_.write_page(page.data(), page.size())) {
         return false;
     }
 

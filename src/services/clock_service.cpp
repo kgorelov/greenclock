@@ -2,7 +2,7 @@
 
 namespace services {
 
-ClockService::ClockService(drivers::Ds3231& rtc) : rtc_(rtc) {}
+ClockService::ClockService(drivers::IRtc& rtc) : rtc_(rtc) {}
 
 void ClockService::init(uint64_t now_us) {
     if (!rtc_.begin()) {
