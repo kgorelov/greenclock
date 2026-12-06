@@ -56,6 +56,7 @@ add_executable(pico_clock_green
     src/cli/cli_schema.cpp
     src/cli/cli_completer.cpp
     src/cli/cli_modes.cpp
+    src/cli/sound_lab.cpp
     src/ui/font.cpp
     src/ui/canvas.cpp
     src/ui/field_editor.cpp

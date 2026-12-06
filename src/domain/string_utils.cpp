@@ -91,6 +91,29 @@ bool parse_u16_range(std::string_view s, uint16_t min_v, uint16_t max_v, uint16_
     return true;
 }
 
+bool parse_i32_range(std::string_view s, int32_t min_v, int32_t max_v, int32_t& out) {
+    if (s.empty()) {
+        return false;
+    }
+    bool negative = false;
+    if (s.front() == '-') {
+        negative = true;
+        s.remove_prefix(1);
+    } else if (s.front() == '+') {
+        s.remove_prefix(1);
+    }
+    uint32_t mag = 0;
+    if (!parse_uint_digits(s, mag)) {
+        return false;
+    }
+    const int64_t signed_val = negative ? -static_cast<int64_t>(mag) : static_cast<int64_t>(mag);
+    if (signed_val < min_v || signed_val > max_v) {
+        return false;
+    }
+    out = static_cast<int32_t>(signed_val);
+    return true;
+}
+
 bool parse_percent_step(std::string_view s, uint8_t& out) {
     if (!s.empty() && s.back() == '%') {
         s.remove_suffix(1);

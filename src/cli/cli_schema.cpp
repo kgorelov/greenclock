@@ -2,9 +2,11 @@
 
 #include <array>
 
+#include "cli/sound_lab.hpp"
 #include "domain/string_utils.hpp"
 #include "domain/temperature.hpp"
 #include "domain/time_types.hpp"
+#include "services/sound/synth_patch.hpp"
 
 namespace cli {
 
@@ -347,6 +349,302 @@ void fmt_night_active(const CliServices& s, CliWriter& out, bool) {
     out.write(s.night_mode.is_active() ? "yes" : "no");
 }
 
+services::PatchId active_patch_id(const CliServices& s) {
+    return (s.sound_lab != nullptr) ? s.sound_lab->active_patch() : services::PatchId::LeadSquare;
+}
+
+const services::SynthPatch& active_patch(const CliServices& s) {
+    return services::get_synth_patch(active_patch_id(s));
+}
+
+services::SynthPatch& mutable_active_patch(const CliServices& s) {
+    return services::get_mutable_synth_patch(active_patch_id(s));
+}
+
+bool set_patch_u16(std::string_view val,
+                   uint16_t min_v,
+                   uint16_t max_v,
+                   uint16_t& target,
+                   CliWriter& err) {
+    uint16_t parsed = 0;
+    if (!domain::parse_u16_range(val, min_v, max_v, parsed)) {
+        err.fmt("Invalid value '%.*s' (use %u..%u)\r\n",
+                static_cast<int>(val.size()),
+                val.data(),
+                static_cast<unsigned>(min_v),
+                static_cast<unsigned>(max_v));
+        return false;
+    }
+    target = parsed;
+    return true;
+}
+
+bool set_patch_u8(std::string_view val,
+                  uint16_t min_v,
+                  uint16_t max_v,
+                  uint8_t& target,
+                  CliWriter& err) {
+    uint16_t parsed = 0;
+    if (!set_patch_u16(val, min_v, max_v, parsed, err)) {
+        return false;
+    }
+    target = static_cast<uint8_t>(parsed);
+    return true;
+}
+
+bool set_patch_i8(std::string_view val,
+                  int32_t min_v,
+                  int32_t max_v,
+                  int8_t& target,
+                  CliWriter& err) {
+    int32_t parsed = 0;
+    if (!domain::parse_i32_range(val, min_v, max_v, parsed)) {
+        err.fmt("Invalid value '%.*s' (use %ld..%ld)\r\n",
+                static_cast<int>(val.size()),
+                val.data(),
+                static_cast<long>(min_v),
+                static_cast<long>(max_v));
+        return false;
+    }
+    target = static_cast<int8_t>(parsed);
+    return true;
+}
+
+bool set_patch_bool(std::string_view val, bool& target, CliWriter& err) {
+    bool b = false;
+    if (!domain::parse_bool(val, b)) {
+        err.fmt("Invalid boolean '%.*s' (use on/off)\r\n", static_cast<int>(val.size()), val.data());
+        return false;
+    }
+    target = b;
+    return true;
+}
+
+void fmt_synth_patch(const CliServices& s, CliWriter& out, bool) {
+    out.write(active_patch(s).name);
+}
+
+bool set_synth_patch(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    if (ctx.services.sound_lab == nullptr) {
+        err.write("Sound lab unavailable\r\n");
+        return false;
+    }
+    services::PatchId id{};
+    if (!services::parse_patch_id(val, id)) {
+        err.fmt("Invalid patch '%.*s'\r\n", static_cast<int>(val.size()), val.data());
+        return false;
+    }
+    ctx.services.sound_lab->set_active_patch(id);
+    return true;
+}
+
+void fmt_synth_note_ms(const CliServices& s, CliWriter& out, bool) {
+    const uint16_t ms = (s.sound_lab != nullptr) ? s.sound_lab->default_note_ms() : 180;
+    out.fmt("%u", static_cast<unsigned>(ms));
+}
+
+bool set_synth_note_ms(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    if (ctx.services.sound_lab == nullptr) {
+        err.write("Sound lab unavailable\r\n");
+        return false;
+    }
+    uint16_t ms = 180;
+    if (!domain::parse_u16_range(val, 10, 5000, ms)) {
+        err.fmt("Invalid note-ms '%.*s' (use 10..5000)\r\n", static_cast<int>(val.size()), val.data());
+        return false;
+    }
+    ctx.services.sound_lab->set_default_note_ms(ms);
+    return true;
+}
+
+void fmt_synth_velocity(const CliServices& s, CliWriter& out, bool) {
+    const uint8_t vel = (s.sound_lab != nullptr) ? s.sound_lab->default_velocity() : 115;
+    out.fmt("%u", static_cast<unsigned>(vel));
+}
+
+bool set_synth_velocity(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    if (ctx.services.sound_lab == nullptr) {
+        err.write("Sound lab unavailable\r\n");
+        return false;
+    }
+    uint16_t vel = 115;
+    if (!domain::parse_u16_range(val, 1, 127, vel)) {
+        err.fmt("Invalid velocity '%.*s' (use 1..127)\r\n", static_cast<int>(val.size()), val.data());
+        return false;
+    }
+    ctx.services.sound_lab->set_default_velocity(static_cast<uint8_t>(vel));
+    return true;
+}
+
+void fmt_patch_osc_mode(const CliServices& s, CliWriter& out, bool) {
+    out.write(services::osc_mode_name(active_patch(s).osc_mode));
+}
+
+bool set_patch_osc_mode(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    auto& p = mutable_active_patch(ctx.services);
+    if (domain::starts_with_ci("pulse", val)) {
+        p.osc_mode = services::SynthOscMode::Pulse;
+        return true;
+    }
+    if (domain::starts_with_ci("sweep", val)) {
+        p.osc_mode = services::SynthOscMode::SweepDown;
+        return true;
+    }
+    if (domain::starts_with_ci("noise", val)) {
+        p.osc_mode = services::SynthOscMode::Noise;
+        return true;
+    }
+    err.fmt("Invalid osc-mode '%.*s' (use pulse, sweep, noise)\r\n", static_cast<int>(val.size()), val.data());
+    return false;
+}
+
+void fmt_patch_priority(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).priority));
+}
+bool set_patch_priority(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u8(val, 0, 10, mutable_active_patch(ctx.services).priority, err);
+}
+
+void fmt_patch_sweep_start(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).sweep_start_hz));
+}
+bool set_patch_sweep_start(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u16(val, 0, 20000, mutable_active_patch(ctx.services).sweep_start_hz, err);
+}
+
+void fmt_patch_sweep_end(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).sweep_end_hz));
+}
+bool set_patch_sweep_end(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u16(val, 0, 20000, mutable_active_patch(ctx.services).sweep_end_hz, err);
+}
+
+void fmt_patch_sweep_ms(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).sweep_ms));
+}
+bool set_patch_sweep_ms(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u16(val, 0, 5000, mutable_active_patch(ctx.services).sweep_ms, err);
+}
+
+void fmt_patch_scoop(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%d", static_cast<int>(active_patch(s).onset_scoop_permille));
+}
+bool set_patch_scoop(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_i8(val, -127, 127, mutable_active_patch(ctx.services).onset_scoop_permille, err);
+}
+
+void fmt_patch_scoop_ms(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).onset_scoop_ms));
+}
+bool set_patch_scoop_ms(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u16(val, 0, 1000, mutable_active_patch(ctx.services).onset_scoop_ms, err);
+}
+
+void fmt_patch_vib_depth(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).vibrato_depth_permille));
+}
+bool set_patch_vib_depth(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u8(val, 0, 255, mutable_active_patch(ctx.services).vibrato_depth_permille, err);
+}
+
+void fmt_patch_vib_delay(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).vibrato_delay_ms));
+}
+bool set_patch_vib_delay(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u16(val, 0, 5000, mutable_active_patch(ctx.services).vibrato_delay_ms, err);
+}
+
+void fmt_patch_vib_period(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).vibrato_period_ms));
+}
+bool set_patch_vib_period(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u16(val, 0, 5000, mutable_active_patch(ctx.services).vibrato_period_ms, err);
+}
+
+void fmt_patch_duty_start(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).filter.duty_start_pct));
+}
+bool set_patch_duty_start(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u8(val, 0, 100, mutable_active_patch(ctx.services).filter.duty_start_pct, err);
+}
+
+void fmt_patch_duty_sustain(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).filter.duty_sustain_pct));
+}
+bool set_patch_duty_sustain(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u8(val, 0, 100, mutable_active_patch(ctx.services).filter.duty_sustain_pct, err);
+}
+
+void fmt_patch_filter_ms(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).filter.sweep_ms));
+}
+bool set_patch_filter_ms(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u16(val, 0, 5000, mutable_active_patch(ctx.services).filter.sweep_ms, err);
+}
+
+void fmt_patch_shimmer_depth(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).filter.shimmer_depth));
+}
+bool set_patch_shimmer_depth(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u8(val, 0, 100, mutable_active_patch(ctx.services).filter.shimmer_depth, err);
+}
+
+void fmt_patch_shimmer_ms(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).filter.shimmer_period_ms));
+}
+bool set_patch_shimmer_ms(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u16(val, 0, 5000, mutable_active_patch(ctx.services).filter.shimmer_period_ms, err);
+}
+
+void fmt_patch_attack(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).env.attack_ms));
+}
+bool set_patch_attack(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u16(val, 0, 5000, mutable_active_patch(ctx.services).env.attack_ms, err);
+}
+
+void fmt_patch_decay(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).env.decay_ms));
+}
+bool set_patch_decay(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u16(val, 0, 5000, mutable_active_patch(ctx.services).env.decay_ms, err);
+}
+
+void fmt_patch_sustain(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).env.sustain_pct));
+}
+bool set_patch_sustain(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u8(val, 0, 100, mutable_active_patch(ctx.services).env.sustain_pct, err);
+}
+
+void fmt_patch_release(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).env.release_ms));
+}
+bool set_patch_release(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u16(val, 0, 5000, mutable_active_patch(ctx.services).env.release_ms, err);
+}
+
+void fmt_patch_max_dur(const CliServices& s, CliWriter& out, bool) {
+    out.fmt("%u", static_cast<unsigned>(active_patch(s).env.max_duration_ms));
+}
+bool set_patch_max_dur(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_u16(val, 0, 10000, mutable_active_patch(ctx.services).env.max_duration_ms, err);
+}
+
+void fmt_patch_freq_comp(const CliServices& s, CliWriter& out, bool) {
+    out.write(active_patch(s).freq_compensate_duty ? "on" : "off");
+}
+bool set_patch_freq_comp(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_bool(val, mutable_active_patch(ctx.services).freq_compensate_duty, err);
+}
+
+void fmt_patch_is_bass(const CliServices& s, CliWriter& out, bool) {
+    out.write(active_patch(s).is_bass ? "on" : "off");
+}
+bool set_patch_is_bass(CliMutationContext& ctx, std::string_view val, CliWriter& err) {
+    return set_patch_bool(val, mutable_active_patch(ctx.services).is_bass, err);
+}
+
 const char* resolve_positional_field(DirId dir, std::string_view val, CliServices& services) {
     switch (dir) {
         case DirId::Date:
@@ -390,6 +688,15 @@ const size_t kValuesOverrideCount = sizeof(kValuesOverride) / sizeof(kValuesOver
 const char* const kValuesButtons[] = {"1", "2", "3", "back", "next", "select"};
 const size_t kValuesButtonsCount = sizeof(kValuesButtons) / sizeof(kValuesButtons[0]);
 
+const char* const kValuesPatch[] = {
+    "lead_square", "lead_pulse", "synth_bass", "pluck", "pad",
+    "drum_kick", "drum_snare", "drum_hat_c", "drum_hat_o", "drum_tom",
+};
+const size_t kValuesPatchCount = sizeof(kValuesPatch) / sizeof(kValuesPatch[0]);
+
+const char* const kValuesOscMode[] = {"pulse", "sweep", "noise"};
+const size_t kValuesOscModeCount = sizeof(kValuesOscMode) / sizeof(kValuesOscMode[0]);
+
 const SubDirSpec kSubDirs[] = {
     {DirId::Root, "buttons", DirId::Buttons},
     {DirId::Root, "clock", DirId::Clock},
@@ -400,8 +707,12 @@ const SubDirSpec kSubDirs[] = {
     {DirId::Root, "system", DirId::System},
     {DirId::Settings, "brightness", DirId::SettingsBrightness},
     {DirId::Settings, "button-sounds", DirId::SettingsButtonSounds},
-    {DirId::Settings, "sounds", DirId::SettingsSounds},
+    {DirId::Settings, "alarm", DirId::SettingsAlarm},
     {DirId::Settings, "nightmode", DirId::SettingsNightMode},
+    {DirId::System, "sounds", DirId::SystemSounds},
+    {DirId::SystemSounds, "synth", DirId::SystemSoundsSynth},
+    {DirId::SystemSounds, "patch", DirId::SystemSoundsPatch},
+    {DirId::SystemSounds, "midi", DirId::SystemSoundsMidi},
 };
 const size_t kSubDirCount = sizeof(kSubDirs) / sizeof(kSubDirs[0]);
 
@@ -428,18 +739,32 @@ const CommandSpec kCommands[] = {
     {DirId::SettingsBrightness, "set", CompletionKind::SetFieldOrValue},
     {DirId::SettingsButtonSounds, "get", CompletionKind::GetField},
     {DirId::SettingsButtonSounds, "set", CompletionKind::SetFieldOrValue},
-    {DirId::SettingsSounds, "get", CompletionKind::GetField},
-    {DirId::SettingsSounds, "set", CompletionKind::SetFieldOrValue},
-    {DirId::SettingsSounds, "list", CompletionKind::None},
-    {DirId::SettingsSounds, "play", CompletionKind::Sound},
-    {DirId::SettingsSounds, "stop", CompletionKind::None},
-    {DirId::SettingsSounds, "diag", CompletionKind::Diag},
+    {DirId::SettingsAlarm, "get", CompletionKind::GetField},
+    {DirId::SettingsAlarm, "set", CompletionKind::SetFieldOrValue},
     {DirId::SettingsNightMode, "get", CompletionKind::GetField},
     {DirId::SettingsNightMode, "set", CompletionKind::SetFieldOrValue},
     {DirId::SettingsNightMode, "switch", CompletionKind::NightOverride},
     {DirId::System, "reboot", CompletionKind::None},
     {DirId::System, "version", CompletionKind::None},
     {DirId::System, "about", CompletionKind::None},
+    {DirId::SystemSounds, "list", CompletionKind::None},
+    {DirId::SystemSounds, "play", CompletionKind::Sound},
+    {DirId::SystemSounds, "stop", CompletionKind::None},
+    {DirId::SystemSounds, "diag", CompletionKind::Diag},
+    {DirId::SystemSoundsSynth, "get", CompletionKind::GetField},
+    {DirId::SystemSoundsSynth, "set", CompletionKind::SetFieldOrValue},
+    {DirId::SystemSoundsSynth, "play", CompletionKind::None},
+    {DirId::SystemSoundsSynth, "stop", CompletionKind::None},
+    {DirId::SystemSoundsPatch, "get", CompletionKind::GetField},
+    {DirId::SystemSoundsPatch, "set", CompletionKind::SetFieldOrValue},
+    {DirId::SystemSoundsPatch, "list", CompletionKind::None},
+    {DirId::SystemSoundsPatch, "select", CompletionKind::Patch},
+    {DirId::SystemSoundsPatch, "play", CompletionKind::Patch},
+    {DirId::SystemSoundsPatch, "reset", CompletionKind::PatchReset},
+    {DirId::SystemSoundsPatch, "stop", CompletionKind::None},
+    {DirId::SystemSoundsMidi, "play", CompletionKind::None},
+    {DirId::SystemSoundsMidi, "paste", CompletionKind::None},
+    {DirId::SystemSoundsMidi, "stop", CompletionKind::None},
 };
 const size_t kCommandCount = sizeof(kCommands) / sizeof(kCommands[0]);
 
@@ -464,14 +789,42 @@ const FieldDescriptor kFields[] = {
 
     {DirId::SettingsButtonSounds, "enabled", true, true, kValuesOnOff, 2, fmt_button_sounds, set_button_sounds},
 
-    {DirId::SettingsSounds, "volume", true, true, kValuesPercent, 10, fmt_sound_volume, set_sound_volume},
-    {DirId::SettingsSounds, "sound", true, true, kValuesSound, kValuesSoundCount, fmt_sound_melody, set_sound_melody},
+    {DirId::SettingsAlarm, "volume", true, true, kValuesPercent, 10, fmt_sound_volume, set_sound_volume},
+    {DirId::SettingsAlarm, "sound", true, true, kValuesSound, kValuesSoundCount, fmt_sound_melody, set_sound_melody},
 
     {DirId::SettingsNightMode, "enabled", true, true, kValuesOnOff, 2, fmt_night_enabled, set_night_enabled},
     {DirId::SettingsNightMode, "start", true, true, nullptr, 0, fmt_night_start, set_night_start},
     {DirId::SettingsNightMode, "end", true, true, nullptr, 0, fmt_night_end, set_night_end},
     {DirId::SettingsNightMode, "override", true, false, kValuesOverride, 3, fmt_night_override, set_night_override},
     {DirId::SettingsNightMode, "active", false, false, nullptr, 0, fmt_night_active, nullptr},
+
+    {DirId::SystemSoundsSynth, "patch", true, false, kValuesPatch, kValuesPatchCount, fmt_synth_patch, set_synth_patch},
+    {DirId::SystemSoundsSynth, "note-ms", true, false, nullptr, 0, fmt_synth_note_ms, set_synth_note_ms},
+    {DirId::SystemSoundsSynth, "velocity", true, false, nullptr, 0, fmt_synth_velocity, set_synth_velocity},
+
+    {DirId::SystemSoundsPatch, "active", true, false, kValuesPatch, kValuesPatchCount, fmt_synth_patch, set_synth_patch},
+    {DirId::SystemSoundsPatch, "osc-mode", true, false, kValuesOscMode, kValuesOscModeCount, fmt_patch_osc_mode, set_patch_osc_mode},
+    {DirId::SystemSoundsPatch, "priority", true, false, nullptr, 0, fmt_patch_priority, set_patch_priority},
+    {DirId::SystemSoundsPatch, "sweep-start", true, false, nullptr, 0, fmt_patch_sweep_start, set_patch_sweep_start},
+    {DirId::SystemSoundsPatch, "sweep-end", true, false, nullptr, 0, fmt_patch_sweep_end, set_patch_sweep_end},
+    {DirId::SystemSoundsPatch, "sweep-ms", true, false, nullptr, 0, fmt_patch_sweep_ms, set_patch_sweep_ms},
+    {DirId::SystemSoundsPatch, "scoop", true, false, nullptr, 0, fmt_patch_scoop, set_patch_scoop},
+    {DirId::SystemSoundsPatch, "scoop-ms", true, false, nullptr, 0, fmt_patch_scoop_ms, set_patch_scoop_ms},
+    {DirId::SystemSoundsPatch, "vib-depth", true, false, nullptr, 0, fmt_patch_vib_depth, set_patch_vib_depth},
+    {DirId::SystemSoundsPatch, "vib-delay", true, false, nullptr, 0, fmt_patch_vib_delay, set_patch_vib_delay},
+    {DirId::SystemSoundsPatch, "vib-period", true, false, nullptr, 0, fmt_patch_vib_period, set_patch_vib_period},
+    {DirId::SystemSoundsPatch, "duty-start", true, false, nullptr, 0, fmt_patch_duty_start, set_patch_duty_start},
+    {DirId::SystemSoundsPatch, "duty-sustain", true, false, nullptr, 0, fmt_patch_duty_sustain, set_patch_duty_sustain},
+    {DirId::SystemSoundsPatch, "filter-ms", true, false, nullptr, 0, fmt_patch_filter_ms, set_patch_filter_ms},
+    {DirId::SystemSoundsPatch, "shimmer-depth", true, false, nullptr, 0, fmt_patch_shimmer_depth, set_patch_shimmer_depth},
+    {DirId::SystemSoundsPatch, "shimmer-ms", true, false, nullptr, 0, fmt_patch_shimmer_ms, set_patch_shimmer_ms},
+    {DirId::SystemSoundsPatch, "attack", true, false, nullptr, 0, fmt_patch_attack, set_patch_attack},
+    {DirId::SystemSoundsPatch, "decay", true, false, nullptr, 0, fmt_patch_decay, set_patch_decay},
+    {DirId::SystemSoundsPatch, "sustain", true, false, nullptr, 0, fmt_patch_sustain, set_patch_sustain},
+    {DirId::SystemSoundsPatch, "release", true, false, nullptr, 0, fmt_patch_release, set_patch_release},
+    {DirId::SystemSoundsPatch, "max-dur", true, false, nullptr, 0, fmt_patch_max_dur, set_patch_max_dur},
+    {DirId::SystemSoundsPatch, "freq-comp", true, false, kValuesOnOff, 2, fmt_patch_freq_comp, set_patch_freq_comp},
+    {DirId::SystemSoundsPatch, "is-bass", true, false, kValuesOnOff, 2, fmt_patch_is_bass, set_patch_is_bass},
 };
 const size_t kFieldCount = sizeof(kFields) / sizeof(kFields[0]);
 
@@ -495,12 +848,20 @@ const char* dir_path(DirId dir) {
             return "/settings/brightness";
         case DirId::SettingsButtonSounds:
             return "/settings/button-sounds";
-        case DirId::SettingsSounds:
-            return "/settings/sounds";
+        case DirId::SettingsAlarm:
+            return "/settings/alarm";
         case DirId::SettingsNightMode:
             return "/settings/nightmode";
         case DirId::System:
             return "/system";
+        case DirId::SystemSounds:
+            return "/system/sounds";
+        case DirId::SystemSoundsSynth:
+            return "/system/sounds/synth";
+        case DirId::SystemSoundsPatch:
+            return "/system/sounds/patch";
+        case DirId::SystemSoundsMidi:
+            return "/system/sounds/midi";
     }
     return "";
 }
@@ -509,9 +870,15 @@ DirId parent_dir(DirId dir) {
     switch (dir) {
         case DirId::SettingsBrightness:
         case DirId::SettingsButtonSounds:
-        case DirId::SettingsSounds:
+        case DirId::SettingsAlarm:
         case DirId::SettingsNightMode:
             return DirId::Settings;
+        case DirId::SystemSounds:
+            return DirId::System;
+        case DirId::SystemSoundsSynth:
+        case DirId::SystemSoundsPatch:
+        case DirId::SystemSoundsMidi:
+            return DirId::SystemSounds;
         default:
             return DirId::Root;
     }
@@ -677,7 +1044,7 @@ void execute_get(const CliServices& services,
         constexpr std::array<DirId, 4> kSettingSubdirs = {
             DirId::SettingsBrightness,
             DirId::SettingsButtonSounds,
-            DirId::SettingsSounds,
+            DirId::SettingsAlarm,
             DirId::SettingsNightMode,
         };
         for (DirId sd : kSettingSubdirs) {
@@ -789,7 +1156,7 @@ void export_config(const CliServices& services, CliWriter& out) {
         DirId::Temperature,
         DirId::SettingsBrightness,
         DirId::SettingsButtonSounds,
-        DirId::SettingsSounds,
+        DirId::SettingsAlarm,
         DirId::SettingsNightMode,
     };
 

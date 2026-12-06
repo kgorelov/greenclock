@@ -18,6 +18,8 @@ enum class CompletionKind : uint8_t {
     Sound,
     Diag,
     NightOverride,
+    Patch,
+    PatchReset,
 };
 
 struct SubDirSpec {
@@ -143,5 +145,9 @@ extern const char* const kValuesOverride[];
 extern const size_t kValuesOverrideCount;
 extern const char* const kValuesButtons[];
 extern const size_t kValuesButtonsCount;
+extern const char* const kValuesPatch[];
+extern const size_t kValuesPatchCount;
+extern const char* const kValuesOscMode[];
+extern const size_t kValuesOscModeCount;
 
 }  // namespace cli

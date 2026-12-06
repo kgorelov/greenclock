@@ -54,8 +54,7 @@ TokenStream tokenize_line(std::string_view line) {
         while (pos < line.size() &&
                line[pos] != ' ' &&
                line[pos] != '\t' &&
-               line[pos] != '=' &&
-               line[pos] != '#') {
+               line[pos] != '=') {
             ++pos;
         }
         out.items[out.count++] = line.substr(start, pos - start);

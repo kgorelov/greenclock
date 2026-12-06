@@ -30,6 +30,7 @@ add_library(greenclock_host_core STATIC
     "${ROOT_DIR}/src/cli/cli_schema.cpp"
     "${ROOT_DIR}/src/cli/cli_completer.cpp"
     "${ROOT_DIR}/src/cli/cli_modes.cpp"
+    "${ROOT_DIR}/src/cli/sound_lab.cpp"
     "${ROOT_DIR}/src/services/sound/midi_player.cpp"
     "${ROOT_DIR}/src/services/sound/modulation.cpp"
     "${ROOT_DIR}/src/services/sound/smf_reader.cpp"

@@ -39,6 +39,7 @@ public:
     void play_hourly_chime(uint64_t now_us);
     void play_melody_preview(uint8_t index, uint64_t now_us);
     void play_preview_segments(const SoundSegment* segments, uint16_t count, uint64_t now_us);
+    bool play_preview_midi(const uint8_t* midi_data, size_t midi_size, uint64_t now_us);
     void play_alarm(uint64_t now_us);
     void stop_alarm();
     void stop_all();

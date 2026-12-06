@@ -4,6 +4,7 @@
 
 #include "cli/cli_types.hpp"
 #include "cli/line_editor.hpp"
+#include "cli/sound_lab.hpp"
 #include "services/sound/sound_diagnostics.hpp"
 
 namespace services {
@@ -41,6 +42,7 @@ private:
     void handle_line_char(int ch, uint64_t now_us);
     void handle_watch_char(int ch);
     void handle_import_line(const char* line, uint64_t now_us);
+    void handle_midi_paste_line(const char* line, uint64_t now_us);
     void execute_field_shorthand(DirId dir,
                                  const char* field_name,
                                  const std::string_view* rest,
@@ -58,6 +60,7 @@ private:
     cli::CliWriter writer_;
     cli::LineEditor editor_;
     SoundDiagnostics sound_diag_;
+    cli::SoundLab sound_lab_;
     DirId cwd_ = DirId::Root;
     cli::CliMode mode_ = cli::CliMode::Command;
     uint64_t last_watch_us_ = 0;

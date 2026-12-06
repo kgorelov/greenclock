@@ -64,6 +64,25 @@ void SoundService::play_preview_segments(const SoundSegment* segments,
     engine_.request(pattern, false, 100, now_us);
 }
 
+bool SoundService::play_preview_midi(const uint8_t* midi_data,
+                                     size_t midi_size,
+                                     uint64_t now_us) {
+    if (midi_data == nullptr || midi_size == 0) {
+        return false;
+    }
+    const SoundPattern pattern{
+        nullptr,
+        0,
+        SoundPriority::Preview,
+        true,
+        true,
+        true,
+        midi_data,
+        static_cast<uint32_t>(midi_size),
+    };
+    return engine_.request(pattern, false, volume_percent_, now_us);
+}
+
 void SoundService::play_alarm(uint64_t now_us) {
     engine_.request(sound_patterns::alarm_pattern(alarm_melody_), true, volume_percent_, now_us);
 }

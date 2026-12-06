@@ -4,6 +4,7 @@
 #include <array>
 
 #include "domain/math_utils.hpp"
+#include "domain/string_utils.hpp"
 #include "services/sound/modulation.hpp"
 
 namespace services {
@@ -98,7 +99,7 @@ constexpr SynthPatch make_noise_drum(const char* name,
     };
 }
 
-constexpr SynthPatch kPatches[] = {
+constexpr std::array<SynthPatch, kPatchCount> kDefaultPatches = {
     make_pulse_patch({"lead_square", 3, -12, 12, 5, 55, 160, {42, 64, 140, 5, 60}, {10, 140, 78, 35, 0}, false}),
     make_pulse_patch({"lead_pulse", 3, -10, 10, 4, 65, 150, {30, 56, 110, 6, 56}, {6, 120, 72, 28, 0}, false}),
     make_pulse_patch({"synth_bass", 2, -8, 8, 0, 0, 160, {72, 64, 90, 0, 60}, {6, 110, 74, 24, 0}, true}),
@@ -110,6 +111,27 @@ constexpr SynthPatch kPatches[] = {
     make_noise_drum("drum_hat_o", 4, 2800, 5400, {68, 54, 34, 0, 60}, {1, 30, 20, 10, 36}),
     make_sweep_drum("drum_tom", 880, 320, 26, {88, 72, 26, 0, 60}, {2, 22, 25, 8, 30}, false),
 };
+
+std::array<SynthPatch, kPatchCount> g_runtime_patches = kDefaultPatches;
+
+struct PatchGmTarget {
+    uint8_t channel;
+    uint8_t program;
+    uint8_t default_note;
+};
+
+constexpr std::array<PatchGmTarget, kPatchCount> kPatchGmTargets = {{
+    {0, 80, 69},  // LeadSquare
+    {0, 81, 69},  // LeadPulse
+    {0, 38, 45},  // SynthBass
+    {0, 0, 69},   // Pluck
+    {0, 48, 60},  // Pad
+    {9, 0, 36},   // DrumKick
+    {9, 0, 38},   // DrumSnare
+    {9, 0, 42},   // DrumHiHatClosed
+    {9, 0, 46},   // DrumHiHatOpen
+    {9, 0, 41},   // DrumTom
+}};
 
 uint8_t compensated_note_duty(uint16_t freq_hz) {
     if (freq_hz >= 1850) {
@@ -143,10 +165,66 @@ uint32_t next_xorshift32(uint32_t& state) {
 
 const SynthPatch& get_synth_patch(PatchId id) {
     const size_t idx = static_cast<size_t>(id);
-    if (idx < (sizeof(kPatches) / sizeof(kPatches[0]))) {
-        return kPatches[idx];
+    return (idx < kPatchCount) ? g_runtime_patches[idx] : g_runtime_patches[0];
+}
+
+const SynthPatch& get_default_synth_patch(PatchId id) {
+    const size_t idx = static_cast<size_t>(id);
+    return (idx < kPatchCount) ? kDefaultPatches[idx] : kDefaultPatches[0];
+}
+
+SynthPatch& get_mutable_synth_patch(PatchId id) {
+    const size_t idx = static_cast<size_t>(id);
+    return (idx < kPatchCount) ? g_runtime_patches[idx] : g_runtime_patches[0];
+}
+
+void reset_synth_patch(PatchId id) {
+    const size_t idx = static_cast<size_t>(id);
+    if (idx < kPatchCount) {
+        g_runtime_patches[idx] = kDefaultPatches[idx];
     }
-    return kPatches[0];
+}
+
+void reset_all_synth_patches() {
+    g_runtime_patches = kDefaultPatches;
+}
+
+bool parse_patch_id(std::string_view token, PatchId& out) {
+    if (token.empty()) {
+        return false;
+    }
+    uint16_t num = 0;
+    if (domain::parse_u16_range(token, 0, static_cast<uint16_t>(kPatchCount - 1), num)) {
+        out = static_cast<PatchId>(num);
+        return true;
+    }
+    for (size_t i = 0; i < kPatchCount; ++i) {
+        if (domain::eq_ci(token, kDefaultPatches[i].name)) {
+            out = static_cast<PatchId>(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+const char* osc_mode_name(SynthOscMode mode) {
+    switch (mode) {
+        case SynthOscMode::Pulse:
+            return "pulse";
+        case SynthOscMode::SweepDown:
+            return "sweep";
+        case SynthOscMode::Noise:
+            return "noise";
+    }
+    return "pulse";
+}
+
+void patch_to_gm_target(PatchId id, uint8_t& out_channel, uint8_t& out_program, uint8_t& out_default_note) {
+    const size_t idx = static_cast<size_t>(id);
+    const PatchGmTarget& target = (idx < kPatchCount) ? kPatchGmTargets[idx] : kPatchGmTargets[0];
+    out_channel = target.channel;
+    out_program = target.program;
+    out_default_note = target.default_note;
 }
 
 PatchId patch_from_gm_program(uint8_t program, uint8_t channel) {

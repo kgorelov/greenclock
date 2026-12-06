@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace services {
 
@@ -59,7 +61,16 @@ struct SynthPatch {
     bool is_bass = false;
 };
 
+inline constexpr size_t kPatchCount = 10;
+
 const SynthPatch& get_synth_patch(PatchId id);
+const SynthPatch& get_default_synth_patch(PatchId id);
+SynthPatch& get_mutable_synth_patch(PatchId id);
+void reset_synth_patch(PatchId id);
+void reset_all_synth_patches();
+bool parse_patch_id(std::string_view token, PatchId& out);
+const char* osc_mode_name(SynthOscMode mode);
+void patch_to_gm_target(PatchId id, uint8_t& out_channel, uint8_t& out_program, uint8_t& out_default_note);
 PatchId patch_from_gm_program(uint8_t program, uint8_t channel);
 PatchId patch_from_gm_drum(uint8_t midi_note);
 

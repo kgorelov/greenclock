@@ -46,9 +46,9 @@ void test_tokenizer_and_prefix_resolution() {
     assert(!se.ambiguous && se.kind == cli::EntryKind::SubDir && se.subdir_target == cli::DirId::Settings);
 
     // Path walking handles '..' and '/'
-    const cli::TokenStream path_ts = cli::tokenize_line("bri .. sounds");
+    const cli::TokenStream path_ts = cli::tokenize_line("bri .. alarm");
     const cli::PathWalkResult walk = cli::walk_path_tokens(cli::DirId::Settings, path_ts, path_ts.count);
-    assert(walk.dir == cli::DirId::SettingsSounds);
+    assert(walk.dir == cli::DirId::SettingsAlarm);
     assert(walk.next_token == 3);
 }
 
@@ -69,12 +69,21 @@ void test_context_aware_completions_and_lcp() {
     assert(has_candidate(c3, "auto"));
     assert(has_candidate(c3, "manual"));
 
-    // 4. Diag nested completion
-    auto c4 = cli::collect_completions(cli::DirId::SettingsSounds, "diag env ");
+    // 4. Diag nested completion under /system/sounds
+    auto c4 = cli::collect_completions(cli::DirId::SystemSounds, "diag env ");
     assert(c4.count == 3);
     assert(has_candidate(c4, "none"));
     assert(has_candidate(c4, "duty"));
     assert(has_candidate(c4, "burst"));
+
+    // 4b. Patch menu completion (patch names + 'all' on reset)
+    auto c4b = cli::collect_completions(cli::DirId::SystemSoundsPatch, "select drum_");
+    assert(c4b.count == 5);
+    assert(has_candidate(c4b, "drum_kick"));
+    assert(has_candidate(c4b, "drum_tom"));
+
+    auto c4c = cli::collect_completions(cli::DirId::SystemSoundsPatch, "reset a");
+    assert(c4c.count == 1 && c4c.names[0] == "all");
 
     // 5. apply_tab_completion extends LCP on multiple matches and finishes unique match with space
     MockIo io;

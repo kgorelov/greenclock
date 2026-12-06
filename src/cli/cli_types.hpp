@@ -19,6 +19,8 @@ class ITtyIo;
 
 namespace cli {
 
+class SoundLab;
+
 enum class DirId : uint8_t {
     Root = 0,
     Buttons,
@@ -29,9 +31,13 @@ enum class DirId : uint8_t {
     Settings,
     SettingsBrightness,
     SettingsButtonSounds,
-    SettingsSounds,
+    SettingsAlarm,
     SettingsNightMode,
     System,
+    SystemSounds,
+    SystemSoundsSynth,
+    SystemSoundsPatch,
+    SystemSoundsMidi,
 };
 
 enum class CliMode : uint8_t {
@@ -39,6 +45,7 @@ enum class CliMode : uint8_t {
     InteractiveButtons,
     Watch,
     Import,
+    MidiHexPaste,
 };
 
 class CliWriter {
@@ -68,6 +75,7 @@ struct CliServices {
     void* ui_user_data = nullptr;
     const char* firmware_name = "pico_clock_green";
     const char* firmware_version = "0.1.0";
+    SoundLab* sound_lab = nullptr;
 };
 
 }  // namespace cli

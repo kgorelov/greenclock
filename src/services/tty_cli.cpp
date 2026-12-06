@@ -11,7 +11,9 @@
 namespace services {
 
 TtyCli::TtyCli(TtyContext ctx)
-    : ctx_(ctx), writer_(ctx_.io), editor_(ctx_.io), sound_diag_(ctx_.sound) {}
+    : ctx_(ctx), writer_(ctx_.io), editor_(ctx_.io), sound_diag_(ctx_.sound) {
+    ctx_.sound_lab = &sound_lab_;
+}
 
 void TtyCli::print_prompt() {
     writer_.fmt("[admin@GreenClock] %s> ", cli::dir_path(cwd_));
@@ -28,6 +30,7 @@ void TtyCli::process(uint64_t now_us) {
         switch (mode_) {
             case cli::CliMode::Command:
             case cli::CliMode::Import:
+            case cli::CliMode::MidiHexPaste:
                 handle_line_char(ch, now_us);
                 break;
             case cli::CliMode::InteractiveButtons:
@@ -51,7 +54,7 @@ void TtyCli::handle_line_char(int ch, uint64_t now_us) {
         return;
     }
     if (ev == cli::LineEvent::Interrupt) {
-        if (mode_ == cli::CliMode::Import) {
+        if (mode_ == cli::CliMode::Import || mode_ == cli::CliMode::MidiHexPaste) {
             mode_ = cli::CliMode::Command;
         }
         print_prompt();
@@ -63,6 +66,8 @@ void TtyCli::handle_line_char(int ch, uint64_t now_us) {
 
     if (mode_ == cli::CliMode::Import) {
         handle_import_line(editor_.buffer(), now_us);
+    } else if (mode_ == cli::CliMode::MidiHexPaste) {
+        handle_midi_paste_line(editor_.buffer(), now_us);
     } else {
         if (editor_.length() > 0) {
             editor_.push_history(editor_.buffer());
@@ -92,6 +97,17 @@ void TtyCli::handle_import_line(const char* line, uint64_t now_us) {
         return;
     }
     execute_line(line, now_us, false);
+}
+
+void TtyCli::handle_midi_paste_line(const char* line, uint64_t now_us) {
+    const std::string_view sv = domain::trim(line ? std::string_view(line) : std::string_view{});
+    if (sv.empty() || sv == ".") {
+        mode_ = cli::CliMode::Command;
+        sound_lab_.play_loaded_midi(now_us, ctx_.sound, writer_);
+        print_prompt();
+        return;
+    }
+    sound_lab_.append_midi_hex(sv, writer_);
 }
 
 void TtyCli::execute_line(const char* line, uint64_t now_us, bool persist) {
@@ -146,6 +162,14 @@ void TtyCli::execute_line(const char* line, uint64_t now_us, bool persist) {
             if (cli::execute_set(ctx_, walk.dir, &tokens.items[walk.next_token], rest_count + 1, writer_)) {
                 apply_and_save(persist);
             }
+            return;
+        }
+        if (walk.dir == DirId::SystemSoundsSynth) {
+            sound_lab_.play_note_tokens(&tokens.items[walk.next_token], rest_count + 1, now_us, ctx_.sound, writer_);
+            return;
+        }
+        if (walk.dir == DirId::SystemSoundsMidi) {
+            sound_lab_.play_midi_inline_tokens(&tokens.items[walk.next_token], rest_count + 1, now_us, ctx_.sound, writer_);
             return;
         }
         writer_.fmt("Unknown command '%.*s'. Type 'help'.\r\n", static_cast<int>(tok.size()), tok.data());
@@ -207,7 +231,9 @@ void TtyCli::dispatch_dir_command(DirId dir,
     }
     if (domain::eq_ci(cmd, "set")) {
         if (cli::execute_set(ctx_, dir, args, argc, writer_)) {
-            apply_and_save(persist);
+            if (dir != DirId::SystemSoundsSynth && dir != DirId::SystemSoundsPatch) {
+                apply_and_save(persist);
+            }
         }
         return;
     }
@@ -221,12 +247,18 @@ void TtyCli::dispatch_dir_command(DirId dir,
     } else if (dir == DirId::Settings && domain::eq_ci(cmd, "import")) {
         mode_ = cli::CliMode::Import;
         writer_.write("Paste configuration commands (empty line or '.' to finish):\r\n");
-    } else if (dir == DirId::SettingsSounds) {
-        cli::cmd_sounds_action(cmd, args, argc, now_us, ctx_, sound_diag_, writer_);
     } else if (dir == DirId::SettingsNightMode && domain::eq_ci(cmd, "switch")) {
         cli::cmd_nightmode_switch(args, argc, ctx_, writer_);
     } else if (dir == DirId::System) {
         cli::cmd_system(cmd, ctx_, writer_);
+    } else if (dir == DirId::SystemSounds) {
+        cli::cmd_sounds_action(cmd, args, argc, now_us, ctx_, sound_diag_, writer_);
+    } else if (dir == DirId::SystemSoundsSynth) {
+        cli::cmd_synth_action(cmd, args, argc, now_us, ctx_, writer_);
+    } else if (dir == DirId::SystemSoundsPatch) {
+        cli::cmd_patch_action(cmd, args, argc, now_us, ctx_, writer_);
+    } else if (dir == DirId::SystemSoundsMidi) {
+        mode_ = cli::cmd_midi_action(cmd, args, argc, now_us, ctx_, writer_);
     }
 }
 

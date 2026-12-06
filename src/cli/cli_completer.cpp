@@ -95,6 +95,17 @@ void collect_command_completions(DirId dir,
         case CompletionKind::Diag:
             collect_diag_completions(tokens, cmd_idx, out);
             break;
+        case CompletionKind::Patch:
+            for (size_t i = 0; i < kValuesPatchCount; ++i) {
+                out.add(kValuesPatch[i], "patch");
+            }
+            break;
+        case CompletionKind::PatchReset:
+            out.add("all", "scope");
+            for (size_t i = 0; i < kValuesPatchCount; ++i) {
+                out.add(kValuesPatch[i], "patch");
+            }
+            break;
         case CompletionKind::None:
             break;
     }

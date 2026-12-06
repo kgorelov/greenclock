@@ -31,6 +31,27 @@ void cmd_sounds_action(std::string_view cmd,
                        services::SoundDiagnostics& diag,
                        CliWriter& out);
 
+void cmd_synth_action(std::string_view cmd,
+                      const std::string_view* args,
+                      size_t argc,
+                      uint64_t now_us,
+                      CliServices& services,
+                      CliWriter& out);
+
+void cmd_patch_action(std::string_view cmd,
+                      const std::string_view* args,
+                      size_t argc,
+                      uint64_t now_us,
+                      CliServices& services,
+                      CliWriter& out);
+
+CliMode cmd_midi_action(std::string_view cmd,
+                        const std::string_view* args,
+                        size_t argc,
+                        uint64_t now_us,
+                        CliServices& services,
+                        CliWriter& out);
+
 void cmd_nightmode_switch(const std::string_view* args,
                           size_t argc,
                           CliServices& services,

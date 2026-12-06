@@ -10,7 +10,7 @@
 namespace cli {
 
 struct TokenStream {
-    static constexpr size_t kMaxTokens = 20;
+    static constexpr size_t kMaxTokens = 48;
     std::array<std::string_view, kMaxTokens> items{};
     size_t count = 0;
 };

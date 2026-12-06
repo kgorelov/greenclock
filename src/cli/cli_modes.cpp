@@ -1,9 +1,11 @@
 #include "cli/cli_modes.hpp"
 
 #include "cli/cli_schema.hpp"
+#include "cli/sound_lab.hpp"
 #include "domain/string_utils.hpp"
 #include "domain/temperature.hpp"
 #include "services/sound/sound_diagnostics.hpp"
+#include "services/sound/synth_patch.hpp"
 #include "services/tty_cli.hpp"
 
 namespace cli {
@@ -315,6 +317,126 @@ void cmd_sounds_action(std::string_view cmd,
     if (domain::eq_ci(cmd, "diag")) {
         handle_diag(args, argc, now_us, services, diag, out);
     }
+}
+
+void cmd_synth_action(std::string_view cmd,
+                      const std::string_view* args,
+                      size_t argc,
+                      uint64_t now_us,
+                      CliServices& services,
+                      CliWriter& out) {
+    if (domain::eq_ci(cmd, "stop")) {
+        services.sound.stop_all();
+        out.write("Sound stopped.\r\n");
+        return;
+    }
+    if (domain::eq_ci(cmd, "play")) {
+        if (services.sound_lab == nullptr) {
+            out.write("Sound lab unavailable.\r\n");
+            return;
+        }
+        services.sound_lab->play_note_tokens(args, argc, now_us, services.sound, out);
+    }
+}
+
+void cmd_patch_action(std::string_view cmd,
+                      const std::string_view* args,
+                      size_t argc,
+                      uint64_t now_us,
+                      CliServices& services,
+                      CliWriter& out) {
+    if (services.sound_lab == nullptr) {
+        out.write("Sound lab unavailable.\r\n");
+        return;
+    }
+
+    if (domain::eq_ci(cmd, "list")) {
+        const services::PatchId active = services.sound_lab->active_patch();
+        for (size_t i = 0; i < services::kPatchCount; ++i) {
+            const auto id = static_cast<services::PatchId>(i);
+            const auto& p = services::get_synth_patch(id);
+            out.fmt("  %c %u: %-12s (%s)\r\n",
+                    (id == active) ? '*' : ' ',
+                    static_cast<unsigned>(i),
+                    p.name,
+                    services::osc_mode_name(p.osc_mode));
+        }
+        return;
+    }
+
+    if (domain::eq_ci(cmd, "select")) {
+        if (argc < 1) {
+            out.write("Usage: select <0..9|name>\r\n");
+            return;
+        }
+        services::PatchId id{};
+        if (!services::parse_patch_id(args[0], id)) {
+            out.fmt("Invalid patch '%.*s'\r\n", static_cast<int>(args[0].size()), args[0].data());
+            return;
+        }
+        services.sound_lab->set_active_patch(id);
+        out.fmt("Active patch: %s\r\n", services::get_synth_patch(id).name);
+        return;
+    }
+
+    if (domain::eq_ci(cmd, "play")) {
+        services::PatchId target = services.sound_lab->active_patch();
+        if (argc >= 1 && !services::parse_patch_id(args[0], target)) {
+            out.fmt("Invalid patch '%.*s'\r\n", static_cast<int>(args[0].size()), args[0].data());
+            return;
+        }
+        services.sound_lab->play_patch_audition(target, now_us, services.sound);
+        out.fmt("Auditioning patch '%s'.\r\n", services::get_synth_patch(target).name);
+        return;
+    }
+
+    if (domain::eq_ci(cmd, "reset")) {
+        if (argc >= 1 && domain::eq_ci(args[0], "all")) {
+            services::reset_all_synth_patches();
+            out.fmt("Reset all %u patches to factory defaults.\r\n",
+                    static_cast<unsigned>(services::kPatchCount));
+            return;
+        }
+        services::PatchId target = services.sound_lab->active_patch();
+        if (argc >= 1 && !services::parse_patch_id(args[0], target)) {
+            out.fmt("Invalid patch '%.*s'\r\n", static_cast<int>(args[0].size()), args[0].data());
+            return;
+        }
+        services::reset_synth_patch(target);
+        out.fmt("Reset patch '%s' to factory defaults.\r\n", services::get_synth_patch(target).name);
+        return;
+    }
+
+    if (domain::eq_ci(cmd, "stop")) {
+        services.sound.stop_all();
+        out.write("Sound stopped.\r\n");
+    }
+}
+
+CliMode cmd_midi_action(std::string_view cmd,
+                        const std::string_view* args,
+                        size_t argc,
+                        uint64_t now_us,
+                        CliServices& services,
+                        CliWriter& out) {
+    if (domain::eq_ci(cmd, "stop")) {
+        services.sound.stop_all();
+        out.write("Sound stopped.\r\n");
+        return CliMode::Command;
+    }
+    if (services.sound_lab == nullptr) {
+        out.write("Sound lab unavailable.\r\n");
+        return CliMode::Command;
+    }
+    if (domain::eq_ci(cmd, "paste") || (domain::eq_ci(cmd, "play") && argc == 0)) {
+        services.sound_lab->begin_midi_load();
+        out.write("Paste MIDI hex bytes (empty line or '.' to play, Ctrl-C to cancel):\r\n");
+        return CliMode::MidiHexPaste;
+    }
+    if (domain::eq_ci(cmd, "play")) {
+        services.sound_lab->play_midi_inline_tokens(args, argc, now_us, services.sound, out);
+    }
+    return CliMode::Command;
 }
 
 void cmd_nightmode_switch(const std::string_view* args,
