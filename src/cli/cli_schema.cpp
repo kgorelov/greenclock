@@ -697,6 +697,9 @@ const size_t kValuesPatchCount = sizeof(kValuesPatch) / sizeof(kValuesPatch[0]);
 const char* const kValuesOscMode[] = {"pulse", "sweep", "noise"};
 const size_t kValuesOscModeCount = sizeof(kValuesOscMode) / sizeof(kValuesOscMode[0]);
 
+const char* const kValuesSmps[] = {"pfm", "pwm"};
+const size_t kValuesSmpsCount = sizeof(kValuesSmps) / sizeof(kValuesSmps[0]);
+
 const SubDirSpec kSubDirs[] = {
     {DirId::Root, "buttons", DirId::Buttons},
     {DirId::Root, "clock", DirId::Clock},
@@ -748,6 +751,7 @@ const CommandSpec kCommands[] = {
     {DirId::System, "version", CompletionKind::None},
     {DirId::System, "about", CompletionKind::None},
     {DirId::System, "stats", CompletionKind::None},
+    {DirId::System, "smps", CompletionKind::SmpsMode},
     {DirId::SystemSounds, "list", CompletionKind::None},
     {DirId::SystemSounds, "play", CompletionKind::Sound},
     {DirId::SystemSounds, "stop", CompletionKind::None},

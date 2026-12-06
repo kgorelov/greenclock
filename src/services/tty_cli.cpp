@@ -250,7 +250,7 @@ void TtyCli::dispatch_dir_command(DirId dir,
     } else if (dir == DirId::SettingsNightMode && domain::eq_ci(cmd, "switch")) {
         cli::cmd_nightmode_switch(args, argc, ctx_, writer_);
     } else if (dir == DirId::System) {
-        cli::cmd_system(cmd, ctx_, writer_);
+        cli::cmd_system(cmd, args, argc, ctx_, writer_);
     } else if (dir == DirId::SystemSounds) {
         cli::cmd_sounds_action(cmd, args, argc, now_us, ctx_, sound_diag_, writer_);
     } else if (dir == DirId::SystemSoundsSynth) {

@@ -482,7 +482,11 @@ void test_midi_menu() {
 
 void test_system_stats_command() {
     Harness h;
-    bool callback_called = false;
+    struct StatsCtx {
+        bool stats_called = false;
+        bool smps_pwm = false;
+    } sc;
+
     auto cli = services::TtyCli({
         h.io,
         h.clock,
@@ -500,7 +504,8 @@ void test_system_stats_command() {
         "0.1.0",
         nullptr,
         [](void* ud, cli::RuntimeStats& out) -> bool {
-            *static_cast<bool*>(ud) = true;
+            auto* ctx = static_cast<StatsCtx*>(ud);
+            ctx->stats_called = true;
             out.avg_1m_millihz = 1'050;
             out.recent_1s_millihz = 1'000;
             out.window_seconds = 60;
@@ -512,18 +517,42 @@ void test_system_stats_command() {
             out.sound_playing = false;
             out.buttons_active = false;
             out.usb_connected = true;
+            out.smps_pwm = ctx->smps_pwm;
             return true;
         },
-        &callback_called,
+        &sc,
+        [](void* ud, bool pwm) -> bool {
+            static_cast<StatsCtx*>(ud)->smps_pwm = pwm;
+            return true;
+        },
+        &sc,
     });
 
     h.io.tx.clear();
     cli.execute_line("/system stats", 100);
-    assert(callback_called);
+    assert(sc.stats_called);
     assert(h.io.tx.find("loop_1m=1.05 Hz (window=60s)") != std::string::npos);
     assert(h.io.tx.find("loop_1s=1.00 Hz total_ticks=420") != std::string::npos);
     assert(h.io.tx.find("scan=off brightness=0 night_blanked=yes") != std::string::npos);
-    assert(h.io.tx.find("next_sleep=1000000us") != std::string::npos);
+    assert(h.io.tx.find("smps=pfm next_sleep=1000000us") != std::string::npos);
+
+    h.io.tx.clear();
+    cli.execute_line("/system smps pwm", 110);
+    assert(sc.smps_pwm);
+    assert(h.io.tx.find("SMPS mode: pwm") != std::string::npos);
+
+    h.io.tx.clear();
+    cli.execute_line("/system smps", 120);
+    assert(h.io.tx.find("smps=pwm") != std::string::npos);
+
+    h.io.tx.clear();
+    cli.execute_line("/system smps pfm", 130);
+    assert(!sc.smps_pwm);
+    assert(h.io.tx.find("SMPS mode: pfm") != std::string::npos);
+
+    h.io.tx.clear();
+    cli.execute_line("/system smps bogus", 140);
+    assert(h.io.tx.find("Invalid SMPS mode") != std::string::npos);
 }
 
 }  // namespace

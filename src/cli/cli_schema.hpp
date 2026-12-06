@@ -20,6 +20,7 @@ enum class CompletionKind : uint8_t {
     NightOverride,
     Patch,
     PatchReset,
+    SmpsMode,
 };
 
 struct SubDirSpec {
@@ -149,5 +150,7 @@ extern const char* const kValuesPatch[];
 extern const size_t kValuesPatchCount;
 extern const char* const kValuesOscMode[];
 extern const size_t kValuesOscModeCount;
+extern const char* const kValuesSmps[];
+extern const size_t kValuesSmpsCount;
 
 }  // namespace cli

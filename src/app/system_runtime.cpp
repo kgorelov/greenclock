@@ -66,6 +66,8 @@ SystemRuntime::SystemRuntime(board::Board& board,
           nullptr,
           &SystemRuntime::on_get_stats,
           this,
+          &SystemRuntime::on_set_smps_mode,
+          this,
       }) {}
 
 void SystemRuntime::on_inject_button(void* user_data, const drivers::ButtonEvent& event) {
@@ -89,6 +91,12 @@ bool SystemRuntime::on_get_stats(void* user_data, cli::RuntimeStats& out) {
     out.sound_playing = self->sound_service_.is_playing();
     out.buttons_active = self->buttons_.has_active_state();
     out.usb_connected = self->board_.is_usb_serial_connected();
+    out.smps_pwm = self->board_.is_smps_pwm_mode();
+    return true;
+}
+
+bool SystemRuntime::on_set_smps_mode(void* user_data, bool pwm) {
+    static_cast<SystemRuntime*>(user_data)->board_.set_smps_pwm_mode(pwm);
     return true;
 }
 

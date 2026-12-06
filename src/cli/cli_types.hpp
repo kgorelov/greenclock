@@ -72,6 +72,7 @@ struct RuntimeStats {
     bool sound_playing = false;
     bool buttons_active = false;
     bool usb_connected = false;
+    bool smps_pwm = false;
 };
 
 struct CliServices {
@@ -92,6 +93,8 @@ struct CliServices {
     SoundLab* sound_lab = nullptr;
     bool (*get_runtime_stats)(void* user_data, RuntimeStats& out) = nullptr;
     void* stats_user_data = nullptr;
+    bool (*set_smps_pwm_mode)(void* user_data, bool pwm) = nullptr;
+    void* smps_user_data = nullptr;
 };
 
 }  // namespace cli

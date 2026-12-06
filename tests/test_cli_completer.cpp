@@ -85,6 +85,11 @@ void test_context_aware_completions_and_lcp() {
     auto c4c = cli::collect_completions(cli::DirId::SystemSoundsPatch, "reset a");
     assert(c4c.count == 1 && c4c.names[0] == "all");
 
+    auto c4d = cli::collect_completions(cli::DirId::System, "smps ");
+    assert(c4d.count == 2);
+    assert(has_candidate(c4d, "pfm"));
+    assert(has_candidate(c4d, "pwm"));
+
     // 5. apply_tab_completion extends LCP on multiple matches and finishes unique match with space
     MockIo io;
     cli::CliWriter writer(io);

@@ -16,10 +16,15 @@ public:
     void init();
 
     void set_status_led(bool on);
+    void set_smps_pwm_mode(bool pwm);
+    bool is_smps_pwm_mode() const { return smps_pwm_mode_; }
 
     bool is_usb_serial_connected() const;
 
     void print_boot_banner() const;
+
+private:
+    bool smps_pwm_mode_ = true;
 };
 
 }  // namespace board

@@ -42,6 +42,12 @@ void Board::init() {
 #ifdef PICO_DEFAULT_LED_PIN
     init_output_pin(PICO_DEFAULT_LED_PIN, false);
 #endif
+
+#ifdef PICO_SMPS_MODE_PIN
+    // Default SMPS to forced PWM mode to suppress light-load PFM bursts and 3V3 ripple.
+    init_output_pin(PICO_SMPS_MODE_PIN, true);
+#endif
+    smps_pwm_mode_ = true;
 }
 
 void Board::set_status_led(bool on) {
@@ -49,6 +55,13 @@ void Board::set_status_led(bool on) {
     gpio_put(PICO_DEFAULT_LED_PIN, on ? 1 : 0);
 #else
     (void)on;
+#endif
+}
+
+void Board::set_smps_pwm_mode(bool pwm) {
+    smps_pwm_mode_ = pwm;
+#ifdef PICO_SMPS_MODE_PIN
+    gpio_put(PICO_SMPS_MODE_PIN, pwm ? 1 : 0);
 #endif
 }
 

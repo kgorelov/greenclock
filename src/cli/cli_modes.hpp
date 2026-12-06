@@ -57,6 +57,10 @@ void cmd_nightmode_switch(const std::string_view* args,
                           CliServices& services,
                           CliWriter& out);
 
-void cmd_system(std::string_view cmd, const CliServices& services, CliWriter& out);
+void cmd_system(std::string_view cmd,
+                const std::string_view* args,
+                size_t argc,
+                const CliServices& services,
+                CliWriter& out);
 
 }  // namespace cli

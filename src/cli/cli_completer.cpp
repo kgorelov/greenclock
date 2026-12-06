@@ -106,6 +106,11 @@ void collect_command_completions(DirId dir,
                 out.add(kValuesPatch[i], "patch");
             }
             break;
+        case CompletionKind::SmpsMode:
+            for (size_t i = 0; i < kValuesSmpsCount; ++i) {
+                out.add(kValuesSmps[i], "mode");
+            }
+            break;
         case CompletionKind::None:
             break;
     }

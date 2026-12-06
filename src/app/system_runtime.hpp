@@ -51,6 +51,7 @@ private:
     static void on_inject_button(void* user_data, const drivers::ButtonEvent& event);
     static void on_ui_changed(void* user_data);
     static bool on_get_stats(void* user_data, cli::RuntimeStats& out);
+    static bool on_set_smps_mode(void* user_data, bool pwm);
 
     void poll_usb_cli(uint64_t now_us);
     void poll_buttons(uint64_t now_us);

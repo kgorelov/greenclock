@@ -458,7 +458,11 @@ void cmd_nightmode_switch(const std::string_view* args,
     }
 }
 
-void cmd_system(std::string_view cmd, const CliServices& services, CliWriter& out) {
+void cmd_system(std::string_view cmd,
+                const std::string_view* args,
+                size_t argc,
+                const CliServices& services,
+                CliWriter& out) {
     if (domain::eq_ci(cmd, "about")) {
         out.write("Waveshare Pico-Clock-Green Firmware (RP2040, C++17 cooperative runtime)\r\n");
     } else if (domain::eq_ci(cmd, "version")) {
@@ -485,11 +489,40 @@ void cmd_system(std::string_view cmd, const CliServices& services, CliWriter& ou
                 stats.scan_running ? "on" : "off",
                 static_cast<unsigned>(stats.brightness),
                 stats.night_blanked ? "yes" : "no");
-        out.fmt("sound=%s buttons=%s usb=%s next_sleep=%luus\r\n",
+        out.fmt("sound=%s buttons=%s usb=%s smps=%s next_sleep=%luus\r\n",
                 stats.sound_playing ? "on" : "off",
                 stats.buttons_active ? "active" : "idle",
                 stats.usb_connected ? "yes" : "no",
+                stats.smps_pwm ? "pwm" : "pfm",
                 static_cast<unsigned long>(stats.next_sleep_us));
+    } else if (domain::eq_ci(cmd, "smps")) {
+        if (argc == 0) {
+            RuntimeStats stats{};
+            if (services.get_runtime_stats != nullptr &&
+                services.get_runtime_stats(services.stats_user_data, stats)) {
+                out.fmt("smps=%s (usage: smps <pfm|pwm>)\r\n", stats.smps_pwm ? "pwm" : "pfm");
+            } else {
+                out.write("Usage: smps <pfm|pwm>\r\n");
+            }
+            return;
+        }
+        if (services.set_smps_pwm_mode == nullptr) {
+            out.write("SMPS control unavailable.\r\n");
+            return;
+        }
+        bool pwm = false;
+        if (domain::starts_with_ci("pwm", args[0])) {
+            pwm = true;
+        } else if (domain::starts_with_ci("pfm", args[0])) {
+            pwm = false;
+        } else {
+            out.fmt("Invalid SMPS mode '%.*s' (use pfm or pwm)\r\n",
+                    static_cast<int>(args[0].size()),
+                    args[0].data());
+            return;
+        }
+        services.set_smps_pwm_mode(services.smps_user_data, pwm);
+        out.fmt("SMPS mode: %s\r\n", pwm ? "pwm" : "pfm");
     } else if (domain::eq_ci(cmd, "reboot")) {
         out.write("Rebooting...\r\n");
         services.io.reboot();
