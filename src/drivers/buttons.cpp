@@ -5,8 +5,19 @@
 #include "board/board.hpp"
 #include "board_pico_clock_green.hpp"
 #include "hardware/gpio.h"
+#include "hardware/sync.h"
 
 namespace drivers {
+
+namespace {
+
+volatile bool g_button_irq_wakeup = false;
+
+void on_button_gpio_irq(uint, uint32_t) {
+    g_button_irq_wakeup = true;
+}
+
+}  // namespace
 
 Buttons::Buttons(ButtonConfig config) : state_machine_(config) {}
 
@@ -16,9 +27,23 @@ void Buttons::begin() {
         board::kPinButtonNext,
         board::kPinButtonSelect,
     };
-    for (uint32_t pin : pins) {
-        board::init_input_pin_pullup(pin);
+    const uint32_t edge_mask = GPIO_IRQ_EDGE_FALL | GPIO_IRQ_EDGE_RISE;
+    for (size_t i = 0; i < pins.size(); ++i) {
+        board::init_input_pin_pullup(pins[i]);
+        if (i == 0) {
+            gpio_set_irq_enabled_with_callback(pins[i], edge_mask, true, &on_button_gpio_irq);
+        } else {
+            gpio_set_irq_enabled(pins[i], edge_mask, true);
+        }
     }
+}
+
+bool Buttons::consume_wakeup_pending() {
+    const uint32_t irq_state = save_and_disable_interrupts();
+    const bool pending = g_button_irq_wakeup;
+    g_button_irq_wakeup = false;
+    restore_interrupts(irq_state);
+    return pending;
 }
 
 void Buttons::poll(uint64_t now_us) {

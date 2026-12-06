@@ -102,6 +102,22 @@ void SystemRuntime::tick(uint64_t now_us) {
     update_ui_and_led(now_us);
 }
 
+uint64_t SystemRuntime::next_wakeup_interval_us() const {
+    if (display_.is_scan_running()) {
+        return 0;  // Display matrix 1 kHz timer wakes the main loop every 1 ms.
+    }
+    if (sound_service_.is_playing()) {
+        return 2'000;
+    }
+    if (buttons_.has_active_state()) {
+        return 5'000;
+    }
+    if (board_.is_usb_serial_connected()) {
+        return 10'000;
+    }
+    return 1'000'000;  // Blanked and idle: sleep up to 1 s between invariant/RTC checks.
+}
+
 void SystemRuntime::poll_usb_cli(uint64_t now_us) {
     const bool usb_connected = board_.is_usb_serial_connected();
     if (usb_connected && !was_usb_connected_) {
@@ -156,6 +172,14 @@ void SystemRuntime::update_ui_and_led(uint64_t now_us) {
         screen_router_.render(canvas_);
     }
     display_.present_if_dirty();
+
+    if (night_mode_service_.is_screen_blanked()) {
+        if (led_on_) {
+            led_on_ = false;
+            board_.set_status_led(false);
+        }
+        return;
+    }
 
     const uint64_t led_interval_us =
         alarm_service_.is_ringing() ? kAlarmLedToggleIntervalUs : kLedToggleIntervalUs;

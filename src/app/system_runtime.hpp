@@ -44,6 +44,7 @@ public:
 
     void init(uint64_t now_us);
     void tick(uint64_t now_us);
+    uint64_t next_wakeup_interval_us() const;
 
 private:
     static void on_inject_button(void* user_data, const drivers::ButtonEvent& event);

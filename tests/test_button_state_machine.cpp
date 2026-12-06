@@ -38,14 +38,17 @@ void test_short_click_emits_press_release_click() {
 
     ButtonStateMachine sm(cfg);
     sm.update({false, false, false}, 0);
+    assert(!sm.has_active_state());
 
     // Press Next at t=10 ms, stable by t=40 ms.
     sm.update({false, true, false}, 10'000);
+    assert(sm.has_active_state());
     sm.update({false, true, false}, 39'000);
     ButtonEvent ev{};
     assert(!sm.pop_event(ev));
 
     sm.update({false, true, false}, 40'000);
+    assert(sm.has_active_state());
     assert(sm.pop_event(ev));
     assert(ev.button == Button::Next);
     assert(ev.type == ButtonEventType::Press);
@@ -54,8 +57,10 @@ void test_short_click_emits_press_release_click() {
 
     // Release at t=150 ms, stable by t=180 ms.
     sm.update({false, false, false}, 150'000);
+    assert(sm.has_active_state());
     sm.update({false, false, false}, 180'000);
 
+    assert(sm.has_active_state());
     assert(sm.pop_event(ev));
     assert(ev.button == Button::Next);
     assert(ev.type == ButtonEventType::Release);
@@ -67,6 +72,7 @@ void test_short_click_emits_press_release_click() {
     assert(ev.timestamp_us == 180'000);
 
     assert(!sm.pop_event(ev));
+    assert(!sm.has_active_state());
 }
 
 void test_long_press_and_repeat_suppress_click() {

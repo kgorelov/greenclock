@@ -24,6 +24,18 @@ bool ButtonStateMachine::pop_event(ButtonEvent& out) {
     return true;
 }
 
+bool ButtonStateMachine::has_active_state() const {
+    if (queue_count_ > 0) {
+        return true;
+    }
+    for (const ChannelState& ch : channels_) {
+        if (ch.raw_state || ch.debounced_state) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void ButtonStateMachine::update_channel(size_t index, bool raw_pressed, uint64_t now_us) {
     ChannelState& ch = channels_[index];
     const auto button = static_cast<Button>(index);

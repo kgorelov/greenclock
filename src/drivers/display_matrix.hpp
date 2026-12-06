@@ -25,15 +25,19 @@ public:
     void set_row(int y, uint32_t bits) override;
     void set_brightness(uint8_t level);
     void present_if_dirty();
+    bool is_scan_running() const { return scan_running_; }
 
 private:
     static bool scan_timer_callback(repeating_timer_t* rt);
+    void start_scan();
+    void stop_scan();
     void scan_step();
 
     Framebuffer back_buffer_{};
     Framebuffer front_buffer_{};
     bool dirty_ = false;
-    uint8_t brightness_ = 255;
+    bool scan_running_ = false;
+    uint8_t brightness_ = 0;
     uint8_t current_row_ = 0;
 
     uint32_t oe_pwm_slice_ = 0;

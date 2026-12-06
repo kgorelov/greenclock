@@ -46,6 +46,7 @@ public:
     void update(const std::array<bool, kButtonCount>& raw_pressed, uint64_t now_us);
     void inject_event(const ButtonEvent& event);
     bool pop_event(ButtonEvent& out);
+    bool has_active_state() const;
 
 private:
     struct ChannelState {

@@ -11,6 +11,7 @@
 #include "hardware/sync.h"
 #include "hardware/watchdog.h"
 #include "pico/stdlib.h"
+#include "pico/time.h"
 #include "services/tty_cli.hpp"
 
 #ifndef FIRMWARE_NAME
@@ -45,6 +46,36 @@ public:
     }
 };
 
+int64_t wakeup_alarm_callback(alarm_id_t, void* user_data) {
+    *static_cast<volatile bool*>(user_data) = true;
+    return 0;
+}
+
+void wait_for_next_tick(drivers::Buttons& buttons, uint64_t sleep_us) {
+    if (sleep_us == 0) {
+        const uint32_t irq_state = save_and_disable_interrupts();
+        if (!buttons.consume_wakeup_pending()) {
+            __wfi();
+        }
+        restore_interrupts(irq_state);
+        return;
+    }
+
+    volatile bool alarm_fired = false;
+    const alarm_id_t alarm_id =
+        add_alarm_in_us(sleep_us, &wakeup_alarm_callback, const_cast<bool*>(&alarm_fired), true);
+
+    const uint32_t irq_state = save_and_disable_interrupts();
+    if (!alarm_fired && !buttons.consume_wakeup_pending()) {
+        __wfi();
+    }
+    restore_interrupts(irq_state);
+
+    if (alarm_id >= 0 && !alarm_fired) {
+        cancel_alarm(alarm_id);
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -71,7 +102,7 @@ int main() {
 
     while (true) {
         runtime.tick(time_us_64());
-        __wfi();
+        wait_for_next_tick(buttons, runtime.next_wakeup_interval_us());
     }
 
     return 0;

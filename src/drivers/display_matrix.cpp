@@ -25,6 +25,12 @@ inline uint8_t reverse_byte(uint8_t value) {
                                 kNibbleReverse[(value >> 4) & 0x0Fu]);
 }
 
+inline void pulse_latch() {
+    gpio_put(board::kPinMatrixLatch, 1);
+    __asm volatile("nop\nnop");
+    gpio_put(board::kPinMatrixLatch, 0);
+}
+
 }  // namespace
 
 void DisplayMatrix::begin() {
@@ -32,9 +38,11 @@ void DisplayMatrix::begin() {
     front_buffer_.fill(0);
     dirty_ = false;
     current_row_ = 0;
+    brightness_ = 0;
+    scan_running_ = false;
 
     // Ensure OE is blanked via SIO and latch/row-decoder pins are initialized
-    // before configuring SPI or starting the scan timer.
+    // before configuring SPI or PWM.
     board::init_output_pin(board::kPinMatrixOe, board::kMatrixOeActiveLow);
     board::init_output_pin(board::kPinMatrixLatch, false);
     board::init_output_pin(board::kPinMatrixRowA0, false);
@@ -47,7 +55,7 @@ void DisplayMatrix::begin() {
     gpio_set_function(board::kPinMatrixClk, GPIO_FUNC_SPI);
     gpio_set_function(board::kPinMatrixSdi, GPIO_FUNC_SPI);
 
-    // Configure PWM on OE (GP13 = PWM6_B) for smooth brightness control during row dwell.
+    // Configure PWM on OE (GP13 = PWM6_B), initially disabled until brightness > 0.
     oe_pwm_slice_ = pwm_gpio_to_slice_num(board::kPinMatrixOe);
     oe_pwm_channel_ = pwm_gpio_to_channel(board::kPinMatrixOe);
 
@@ -55,11 +63,9 @@ void DisplayMatrix::begin() {
     pwm_config_set_clkdiv_int(&cfg, kPwmClkDiv);
     pwm_config_set_wrap(&cfg, kPwmWrap);
     pwm_config_set_output_polarity(&cfg, false, board::kMatrixOeActiveLow);
-    pwm_init(oe_pwm_slice_, &cfg, true);
+    pwm_init(oe_pwm_slice_, &cfg, false);
 
-    set_brightness(brightness_);
-
-    add_repeating_timer_ms(kScanIntervalMs, &DisplayMatrix::scan_timer_callback, this, &scan_timer_);
+    stop_scan();
 }
 
 void DisplayMatrix::clear() {
@@ -90,9 +96,47 @@ void DisplayMatrix::set_row(int y, uint32_t bits) {
 
 void DisplayMatrix::set_brightness(uint8_t level) {
     brightness_ = level;
+    if (level == 0) {
+        stop_scan();
+        return;
+    }
     // Level 255 uses wrap + 1 (256) so output stays active for 100% of the PWM period.
     const uint16_t compare = (level == 255) ? static_cast<uint16_t>(kPwmWrap + 1) : level;
     pwm_set_chan_level(oe_pwm_slice_, oe_pwm_channel_, compare);
+    if (!scan_running_) {
+        start_scan();
+    }
+}
+
+void DisplayMatrix::start_scan() {
+    if (scan_running_) {
+        return;
+    }
+    current_row_ = 0;
+    pwm_set_enabled(oe_pwm_slice_, true);
+    scan_running_ =
+        add_repeating_timer_ms(kScanIntervalMs, &DisplayMatrix::scan_timer_callback, this, &scan_timer_);
+}
+
+void DisplayMatrix::stop_scan() {
+    if (scan_running_) {
+        cancel_repeating_timer(&scan_timer_);
+        scan_running_ = false;
+    }
+
+    // Force OE inactive via SIO and stop PWM/SPI/row switching to avoid audible 1 kHz whine.
+    gpio_set_function(board::kPinMatrixOe, GPIO_FUNC_SIO);
+    pwm_set_chan_level(oe_pwm_slice_, oe_pwm_channel_, 0);
+    pwm_set_enabled(oe_pwm_slice_, false);
+
+    static constexpr uint8_t kZeroRow[4] = {0x00, 0x00, 0x00, 0x00};
+    spi_write_blocking(spi1, kZeroRow, sizeof(kZeroRow));
+    pulse_latch();
+
+    gpio_put(board::kPinMatrixRowA0, 0);
+    gpio_put(board::kPinMatrixRowA1, 0);
+    gpio_put(board::kPinMatrixRowA2, 0);
+    current_row_ = 0;
 }
 
 void DisplayMatrix::present_if_dirty() {
@@ -130,9 +174,7 @@ void DisplayMatrix::scan_step() {
     spi_write_blocking(spi1, tx, sizeof(tx));
 
     // 3. Latch shifted data into the output stage.
-    gpio_put(board::kPinMatrixLatch, 1);
-    __asm volatile("nop\nnop");
-    gpio_put(board::kPinMatrixLatch, 0);
+    pulse_latch();
 
     // 4. Select row address (A0..A2).
     gpio_put(board::kPinMatrixRowA0, (current_row_ & 0x01u) ? 1 : 0);
