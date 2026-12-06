@@ -6,6 +6,7 @@
 #include "drivers/ds3231_codec.hpp"
 #include "services/config_codec.hpp"
 #include "services/night_mode_service.hpp"
+#include "services/loop_frequency_meter.hpp"
 #include "services/temp_history_service.hpp"
 
 using drivers::DateTime;
@@ -98,11 +99,35 @@ void test_temp_history_hourly_ring_buffer() {
     assert(std::fabs(out[TempHistoryService::kMaxBuckets - 1] - 35.0f) < 0.01f);
 }
 
+void test_loop_frequency_meter_sliding_window() {
+    services::LoopFrequencyMeter meter;
+    uint64_t t = 0;
+    meter.record_tick(t);
+
+    // 100 Hz for 30 seconds (3000 ticks @ 10 ms)
+    for (int i = 0; i < 3000; ++i) {
+        t += 10'000ULL;
+        meter.record_tick(t);
+    }
+    assert(meter.avg_millihz() >= 99'500u && meter.avg_millihz() <= 100'500u);
+    assert(meter.recent_1s_millihz() >= 99'500u && meter.recent_1s_millihz() <= 100'500u);
+
+    // Drop to 1 Hz for 65 seconds: older 100 Hz buckets slide out of the 60 s window
+    for (int i = 0; i < 65; ++i) {
+        t += 1'000'000ULL;
+        meter.record_tick(t);
+    }
+    assert(meter.window_seconds() >= 59u && meter.window_seconds() <= 61u);
+    assert(meter.avg_millihz() >= 950u && meter.avg_millihz() <= 1'050u);
+    assert(meter.recent_1s_millihz() == 1'000u);
+}
+
 }  // namespace
 
 int main() {
     test_night_mode_window_and_wake();
     test_temp_history_hourly_ring_buffer();
+    test_loop_frequency_meter_sliding_window();
 
     std::printf("All NightMode and TempHistory tests passed.\n");
     return 0;

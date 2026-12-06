@@ -16,6 +16,7 @@
 #include "services/brightness_service.hpp"
 #include "services/clock_service.hpp"
 #include "services/config_service.hpp"
+#include "services/loop_frequency_meter.hpp"
 #include "services/night_mode_service.hpp"
 #include "services/settings_coordinator.hpp"
 #include "services/sound/sound_service.hpp"
@@ -49,6 +50,7 @@ public:
 private:
     static void on_inject_button(void* user_data, const drivers::ButtonEvent& event);
     static void on_ui_changed(void* user_data);
+    static bool on_get_stats(void* user_data, cli::RuntimeStats& out);
 
     void poll_usb_cli(uint64_t now_us);
     void poll_buttons(uint64_t now_us);
@@ -71,6 +73,7 @@ private:
     services::ConfigService config_service_;
     domain::AppConfig app_config_{};
     services::SettingsCoordinator settings_coordinator_;
+    services::LoopFrequencyMeter loop_freq_;
 
     ui::Canvas canvas_;
     apps::ScreenRouter screen_router_;

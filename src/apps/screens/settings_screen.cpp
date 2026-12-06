@@ -12,8 +12,9 @@ namespace apps {
 namespace {
 
 struct SettingDescriptor {
+    bool editable;
     uint8_t (*field_count)(const domain::AppConfig& draft);
-    void (*render_summary)(ui::Canvas& canvas, const domain::AppConfig& cfg);
+    void (*render_summary)(ui::Canvas& canvas, const ScreenContext& ctx);
     void (*render_edit)(ui::Canvas& canvas,
                         const domain::AppConfig& draft,
                         uint8_t field_idx,
@@ -41,8 +42,8 @@ void render_colon_value(ui::Canvas& canvas,
     }
 }
 
-void render_button_sounds_summary(ui::Canvas& canvas, const domain::AppConfig& cfg) {
-    canvas.text(0, 0, cfg.button_sound_enabled ? "BP:ON" : "BP:OF");
+void render_button_sounds_summary(ui::Canvas& canvas, const ScreenContext& ctx) {
+    canvas.text(0, 0, ctx.config.button_sound_enabled ? "BP:ON" : "BP:OF");
 }
 
 void render_button_sounds_edit(ui::Canvas& canvas, const domain::AppConfig& draft, uint8_t, bool blink) {
@@ -55,9 +56,9 @@ void adjust_button_sounds(ScreenContext& ctx, domain::AppConfig& draft, uint8_t,
     ctx.sound.play_ui_tick(now_us);
 }
 
-void render_hourly_bell_summary(ui::Canvas& canvas, const domain::AppConfig& cfg) {
-    canvas.set_indicator(ui::StatusIndicator::HourlyChime, cfg.hourly_chime_enabled);
-    canvas.text(0, 0, cfg.hourly_chime_enabled ? "HB:ON" : "HB:OF");
+void render_hourly_bell_summary(ui::Canvas& canvas, const ScreenContext& ctx) {
+    canvas.set_indicator(ui::StatusIndicator::HourlyChime, ctx.config.hourly_chime_enabled);
+    canvas.text(0, 0, ctx.config.hourly_chime_enabled ? "HB:ON" : "HB:OF");
 }
 
 void render_hourly_bell_edit(ui::Canvas& canvas, const domain::AppConfig& draft, uint8_t, bool blink) {
@@ -70,15 +71,15 @@ void adjust_hourly_bell(ScreenContext& ctx, domain::AppConfig& draft, uint8_t, i
     ctx.sound.play_ui_tick(now_us);
 }
 
-void render_brightness_summary(ui::Canvas& canvas, const domain::AppConfig& cfg) {
-    const bool is_auto = (cfg.brightness_mode == domain::BrightnessMode::Auto);
+void render_brightness_summary(ui::Canvas& canvas, const ScreenContext& ctx) {
+    const bool is_auto = (ctx.config.brightness_mode == domain::BrightnessMode::Auto);
     canvas.set_indicator(ui::StatusIndicator::AutoLight, is_auto);
     if (is_auto) {
         canvas.text(0, 0, "B:AU");
         return;
     }
     char buf[10]{};
-    std::snprintf(buf, sizeof(buf), "B:%u", cfg.brightness_percent);
+    std::snprintf(buf, sizeof(buf), "B:%u", ctx.config.brightness_percent);
     canvas.text(0, 0, buf);
 }
 
@@ -118,8 +119,8 @@ uint8_t night_mode_field_count(const domain::AppConfig& draft) {
     return draft.night_mode.enabled ? 5 : 1;
 }
 
-void render_night_mode_summary(ui::Canvas& canvas, const domain::AppConfig& cfg) {
-    canvas.text(0, 0, cfg.night_mode.enabled ? "NM:ON" : "NM:OF");
+void render_night_mode_summary(ui::Canvas& canvas, const ScreenContext& ctx) {
+    canvas.text(0, 0, ctx.config.night_mode.enabled ? "NM:ON" : "NM:OF");
 }
 
 void render_night_mode_edit(ui::Canvas& canvas,
@@ -180,8 +181,8 @@ void adjust_night_mode(ScreenContext& ctx,
     ctx.sound.play_ui_tick(now_us);
 }
 
-void render_temp_unit_summary(ui::Canvas& canvas, const domain::AppConfig& cfg) {
-    canvas.text(0, 0, cfg.temp_unit == domain::TempUnit::Fahrenheit ? "TP: F" : "TP: C");
+void render_temp_unit_summary(ui::Canvas& canvas, const ScreenContext& ctx) {
+    canvas.text(0, 0, ctx.config.temp_unit == domain::TempUnit::Fahrenheit ? "TP: F" : "TP: C");
 }
 
 void render_temp_unit_edit(ui::Canvas& canvas, const domain::AppConfig& draft, uint8_t, bool blink) {
@@ -195,9 +196,9 @@ void adjust_temp_unit(ScreenContext& ctx, domain::AppConfig& draft, uint8_t, int
     ctx.sound.play_ui_tick(now_us);
 }
 
-void render_alarm_volume_summary(ui::Canvas& canvas, const domain::AppConfig& cfg) {
+void render_alarm_volume_summary(ui::Canvas& canvas, const ScreenContext& ctx) {
     char buf[10]{};
-    std::snprintf(buf, sizeof(buf), "V%3u", cfg.alarm_volume_percent);
+    std::snprintf(buf, sizeof(buf), "V%3u", ctx.config.alarm_volume_percent);
     canvas.text(1, 0, buf);
 }
 
@@ -217,9 +218,9 @@ void adjust_alarm_volume(ScreenContext& ctx, domain::AppConfig& draft, uint8_t, 
     ctx.sound.play_volume_sample(now_us);
 }
 
-void render_alarm_sound_summary(ui::Canvas& canvas, const domain::AppConfig& cfg) {
+void render_alarm_sound_summary(ui::Canvas& canvas, const ScreenContext& ctx) {
     char buf[10]{};
-    std::snprintf(buf, sizeof(buf), "SD: %u", static_cast<unsigned>(cfg.alarm_melody_index + 1u));
+    std::snprintf(buf, sizeof(buf), "SD: %u", static_cast<unsigned>(ctx.config.alarm_melody_index + 1u));
     canvas.text(0, 0, buf);
 }
 
@@ -239,8 +240,8 @@ void adjust_alarm_sound(ScreenContext& ctx, domain::AppConfig& draft, uint8_t, i
     ctx.sound.play_melody_preview(draft.alarm_melody_index, now_us);
 }
 
-void render_time_format_summary(ui::Canvas& canvas, const domain::AppConfig& cfg) {
-    canvas.text(0, 0, cfg.time_format == domain::TimeFormat::Hour12 ? "TF:12" : "TF:24");
+void render_time_format_summary(ui::Canvas& canvas, const ScreenContext& ctx) {
+    canvas.text(0, 0, ctx.config.time_format == domain::TimeFormat::Hour12 ? "TF:12" : "TF:24");
 }
 
 void render_time_format_edit(ui::Canvas& canvas, const domain::AppConfig& draft, uint8_t, bool blink) {
@@ -254,15 +255,32 @@ void adjust_time_format(ScreenContext& ctx, domain::AppConfig& draft, uint8_t, i
     ctx.sound.play_ui_tick(now_us);
 }
 
-constexpr std::array<SettingDescriptor, 8> kSettings = {{
-    {single_field, render_button_sounds_summary, render_button_sounds_edit, adjust_button_sounds},
-    {single_field, render_hourly_bell_summary, render_hourly_bell_edit, adjust_hourly_bell},
-    {single_field, render_brightness_summary, render_brightness_edit, adjust_brightness},
-    {night_mode_field_count, render_night_mode_summary, render_night_mode_edit, adjust_night_mode},
-    {single_field, render_temp_unit_summary, render_temp_unit_edit, adjust_temp_unit},
-    {single_field, render_alarm_volume_summary, render_alarm_volume_edit, adjust_alarm_volume},
-    {single_field, render_alarm_sound_summary, render_alarm_sound_edit, adjust_alarm_sound},
-    {single_field, render_time_format_summary, render_time_format_edit, adjust_time_format},
+void render_loop_freq_summary(ui::Canvas& canvas, const ScreenContext& ctx) {
+    const uint32_t millihz = (ctx.loop_freq != nullptr) ? ctx.loop_freq->avg_millihz() : 0u;
+    char buf[10]{};
+    if (millihz < 10'000u) {
+        const unsigned tenths = (millihz + 50u) / 100u;
+        std::snprintf(buf, sizeof(buf), "F:%u.%u", tenths / 10u, tenths % 10u);
+    } else if (millihz < 999'500u) {
+        const unsigned hz = (millihz + 500u) / 1000u;
+        std::snprintf(buf, sizeof(buf), "F:%u", hz);
+    } else {
+        const unsigned tenths_k = (millihz + 50'000u) / 100'000u;
+        std::snprintf(buf, sizeof(buf), "F%u.%uK", tenths_k / 10u, tenths_k % 10u);
+    }
+    canvas.text(0, 0, buf);
+}
+
+constexpr std::array<SettingDescriptor, 9> kSettings = {{
+    {true, single_field, render_button_sounds_summary, render_button_sounds_edit, adjust_button_sounds},
+    {true, single_field, render_hourly_bell_summary, render_hourly_bell_edit, adjust_hourly_bell},
+    {true, single_field, render_brightness_summary, render_brightness_edit, adjust_brightness},
+    {true, night_mode_field_count, render_night_mode_summary, render_night_mode_edit, adjust_night_mode},
+    {true, single_field, render_temp_unit_summary, render_temp_unit_edit, adjust_temp_unit},
+    {true, single_field, render_alarm_volume_summary, render_alarm_volume_edit, adjust_alarm_volume},
+    {true, single_field, render_alarm_sound_summary, render_alarm_sound_edit, adjust_alarm_sound},
+    {true, single_field, render_time_format_summary, render_time_format_edit, adjust_time_format},
+    {false, single_field, render_loop_freq_summary, nullptr, nullptr},
 }};
 
 }  // namespace
@@ -324,6 +342,10 @@ ScreenAction SettingsScreen::handle_list_event(const drivers::ButtonEvent& event
         return ScreenAction::Consumed;
     }
     if (event.button == drivers::Button::Select && event.type == drivers::ButtonEventType::Click) {
+        if (!kSettings[setting_idx_].editable) {
+            ctx_.sound.play_ui_tick(event.timestamp_us);
+            return ScreenAction::Consumed;
+        }
         sequence_.start(setting_idx_);
         editor_.start(sequence_);
         mode_ = Mode::Edit;
@@ -347,7 +369,7 @@ void SettingsScreen::render(ui::Canvas& canvas, bool blink_visible) const {
         return;
     }
     if (mode_ == Mode::List) {
-        kSettings[setting_idx_].render_summary(canvas, ctx_.config);
+        kSettings[setting_idx_].render_summary(canvas, ctx_);
         return;
     }
     editor_.render(canvas, blink_visible);

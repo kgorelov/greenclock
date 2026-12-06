@@ -60,6 +60,20 @@ private:
     services::ITtyIo& io_;
 };
 
+struct RuntimeStats {
+    uint32_t avg_1m_millihz = 0;
+    uint32_t recent_1s_millihz = 0;
+    uint32_t window_seconds = 0;
+    uint64_t total_ticks = 0;
+    uint64_t next_sleep_us = 0;
+    uint8_t brightness = 0;
+    bool scan_running = false;
+    bool night_blanked = false;
+    bool sound_playing = false;
+    bool buttons_active = false;
+    bool usb_connected = false;
+};
+
 struct CliServices {
     services::ITtyIo& io;
     services::ClockService& clock;
@@ -76,6 +90,8 @@ struct CliServices {
     const char* firmware_name = "pico_clock_green";
     const char* firmware_version = "0.1.0";
     SoundLab* sound_lab = nullptr;
+    bool (*get_runtime_stats)(void* user_data, RuntimeStats& out) = nullptr;
+    void* stats_user_data = nullptr;
 };
 
 }  // namespace cli

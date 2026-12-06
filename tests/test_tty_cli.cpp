@@ -480,6 +480,52 @@ void test_midi_menu() {
     assert(h.io.tx.find("invalid or unsupported SMF MIDI data") != std::string::npos);
 }
 
+void test_system_stats_command() {
+    Harness h;
+    bool callback_called = false;
+    auto cli = services::TtyCli({
+        h.io,
+        h.clock,
+        h.alarm,
+        h.brightness,
+        h.sound,
+        h.night_mode,
+        h.settings,
+        h.config,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
+        "pico_clock_green",
+        "0.1.0",
+        nullptr,
+        [](void* ud, cli::RuntimeStats& out) -> bool {
+            *static_cast<bool*>(ud) = true;
+            out.avg_1m_millihz = 1'050;
+            out.recent_1s_millihz = 1'000;
+            out.window_seconds = 60;
+            out.total_ticks = 420;
+            out.next_sleep_us = 1'000'000;
+            out.brightness = 0;
+            out.scan_running = false;
+            out.night_blanked = true;
+            out.sound_playing = false;
+            out.buttons_active = false;
+            out.usb_connected = true;
+            return true;
+        },
+        &callback_called,
+    });
+
+    h.io.tx.clear();
+    cli.execute_line("/system stats", 100);
+    assert(callback_called);
+    assert(h.io.tx.find("loop_1m=1.05 Hz (window=60s)") != std::string::npos);
+    assert(h.io.tx.find("loop_1s=1.00 Hz total_ticks=420") != std::string::npos);
+    assert(h.io.tx.find("scan=off brightness=0 night_blanked=yes") != std::string::npos);
+    assert(h.io.tx.find("next_sleep=1000000us") != std::string::npos);
+}
+
 }  // namespace
 
 int main() {
@@ -491,6 +537,7 @@ int main() {
     test_patch_menu();
     test_synth_menu();
     test_midi_menu();
+    test_system_stats_command();
 
     std::printf("All TtyCli tests passed.\n");
     return 0;

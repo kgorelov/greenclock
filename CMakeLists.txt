@@ -45,6 +45,7 @@ add_executable(pico_clock_green
     src/services/sound/voice_pool.cpp
     src/services/alarm_service.cpp
     src/services/brightness_service.cpp
+    src/services/loop_frequency_meter.cpp
     src/services/night_mode_service.cpp
     src/services/temp_history_service.cpp
     src/services/config_codec.cpp

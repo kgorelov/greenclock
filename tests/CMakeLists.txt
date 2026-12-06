@@ -21,6 +21,7 @@ add_library(greenclock_host_core STATIC
     "${ROOT_DIR}/src/services/clock_service.cpp"
     "${ROOT_DIR}/src/services/config_codec.cpp"
     "${ROOT_DIR}/src/services/config_service.cpp"
+    "${ROOT_DIR}/src/services/loop_frequency_meter.cpp"
     "${ROOT_DIR}/src/services/night_mode_service.cpp"
     "${ROOT_DIR}/src/services/settings_coordinator.cpp"
     "${ROOT_DIR}/src/services/temp_history_service.cpp"

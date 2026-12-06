@@ -747,6 +747,7 @@ const CommandSpec kCommands[] = {
     {DirId::System, "reboot", CompletionKind::None},
     {DirId::System, "version", CompletionKind::None},
     {DirId::System, "about", CompletionKind::None},
+    {DirId::System, "stats", CompletionKind::None},
     {DirId::SystemSounds, "list", CompletionKind::None},
     {DirId::SystemSounds, "play", CompletionKind::Sound},
     {DirId::SystemSounds, "stop", CompletionKind::None},

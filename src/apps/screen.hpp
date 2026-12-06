@@ -7,6 +7,7 @@
 #include "services/alarm_service.hpp"
 #include "services/brightness_service.hpp"
 #include "services/clock_service.hpp"
+#include "services/loop_frequency_meter.hpp"
 #include "services/night_mode_service.hpp"
 #include "services/settings_coordinator.hpp"
 #include "services/sound/sound_service.hpp"
@@ -24,6 +25,7 @@ struct ScreenContext {
     services::TempHistoryService& temp_history;
     services::SettingsCoordinator& settings;
     domain::AppConfig& config;
+    const services::LoopFrequencyMeter* loop_freq = nullptr;
 };
 
 enum class ScreenAction : uint8_t {

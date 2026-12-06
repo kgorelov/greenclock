@@ -463,6 +463,33 @@ void cmd_system(std::string_view cmd, const CliServices& services, CliWriter& ou
         out.write("Waveshare Pico-Clock-Green Firmware (RP2040, C++17 cooperative runtime)\r\n");
     } else if (domain::eq_ci(cmd, "version")) {
         out.fmt("%s v%s (%s %s)\r\n", services.firmware_name, services.firmware_version, __DATE__, __TIME__);
+    } else if (domain::eq_ci(cmd, "stats")) {
+        RuntimeStats stats{};
+        if (services.get_runtime_stats == nullptr ||
+            !services.get_runtime_stats(services.stats_user_data, stats)) {
+            out.fmt("night_blanked=%s brightness=%u sound=%s\r\n",
+                    services.night_mode.is_screen_blanked() ? "yes" : "no",
+                    static_cast<unsigned>(services.brightness.current_level()),
+                    services.sound.is_playing() ? "on" : "off");
+            return;
+        }
+        out.fmt("loop_1m=%lu.%02lu Hz (window=%lus)\r\n",
+                static_cast<unsigned long>(stats.avg_1m_millihz / 1000u),
+                static_cast<unsigned long>((stats.avg_1m_millihz % 1000u) / 10u),
+                static_cast<unsigned long>(stats.window_seconds));
+        out.fmt("loop_1s=%lu.%02lu Hz total_ticks=%lu\r\n",
+                static_cast<unsigned long>(stats.recent_1s_millihz / 1000u),
+                static_cast<unsigned long>((stats.recent_1s_millihz % 1000u) / 10u),
+                static_cast<unsigned long>(stats.total_ticks));
+        out.fmt("scan=%s brightness=%u night_blanked=%s\r\n",
+                stats.scan_running ? "on" : "off",
+                static_cast<unsigned>(stats.brightness),
+                stats.night_blanked ? "yes" : "no");
+        out.fmt("sound=%s buttons=%s usb=%s next_sleep=%luus\r\n",
+                stats.sound_playing ? "on" : "off",
+                stats.buttons_active ? "active" : "idle",
+                stats.usb_connected ? "yes" : "no",
+                static_cast<unsigned long>(stats.next_sleep_us));
     } else if (domain::eq_ci(cmd, "reboot")) {
         out.write("Rebooting...\r\n");
         services.io.reboot();

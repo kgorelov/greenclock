@@ -11,6 +11,7 @@
 #include "services/brightness_service.hpp"
 #include "services/clock_service.hpp"
 #include "services/config_service.hpp"
+#include "services/loop_frequency_meter.hpp"
 #include "services/night_mode_service.hpp"
 #include "services/settings_coordinator.hpp"
 #include "services/sound/sound_service.hpp"
@@ -51,6 +52,7 @@ struct UiHarness {
     services::ConfigService config_service{store};
     domain::AppConfig config{};
     services::SettingsCoordinator settings{brightness, sound, alarm, night_mode, config_service, config};
+    services::LoopFrequencyMeter loop_freq;
     ui::FrameBuffer fb;
     ui::Canvas canvas{fb};
     apps::ScreenRouter router{{
@@ -62,6 +64,7 @@ struct UiHarness {
         temp_history,
         settings,
         config,
+        &loop_freq,
     }};
 
     void init(uint64_t now_us = 0) {
@@ -302,6 +305,32 @@ void test_idle_timeouts_and_temp_screens() {
     h.router.process(t + apps::ScreenRouter::kEditIdleTimeoutUs);
     assert(h.router.active_screen() == apps::ScreenId::Clock);
     assert(!h.config.button_sound_enabled);
+
+    // 3. Read-only Settings item showing 1-minute average loop Hz (F:1.0)
+    t += apps::ScreenRouter::kEditIdleTimeoutUs;
+    h.loop_freq.record_tick(0);
+    h.loop_freq.record_tick(1'000'000ULL);
+    h.loop_freq.record_tick(2'000'000ULL);
+    h.click(drivers::Button::Back, t);    // Settings title
+    h.click(drivers::Button::Select, t);  // List item 0 (ButtonSounds)
+    h.click(drivers::Button::Back, t);    // Wraps to last item: LoopFreq (F:1.0)
+    assert(h.router.needs_render());
+    h.router.render(h.canvas);
+    bool any_lit = false;
+    for (uint32_t row : h.fb.rows()) {
+        if (row != 0) {
+            any_lit = true;
+        }
+    }
+    assert(any_lit);
+    // Clicking Select on the read-only LoopFreq item keeps showing the readout; Next wraps back to item 0
+    const auto freq_rows = h.fb.rows();
+    h.click(drivers::Button::Select, t);
+    h.router.render(h.canvas);
+    assert(h.fb.rows() == freq_rows);
+    h.click(drivers::Button::Next, t);
+    h.router.render(h.canvas);
+    assert(h.fb.rows() != freq_rows);
 }
 
 }  // namespace

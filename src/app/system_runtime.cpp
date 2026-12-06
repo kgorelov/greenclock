@@ -45,6 +45,7 @@ SystemRuntime::SystemRuntime(board::Board& board,
           temp_history_service_,
           settings_coordinator_,
           app_config_,
+          &loop_freq_,
       }),
       input_router_(alarm_service_, night_mode_service_, screen_router_),
       tty_cli_({
@@ -62,6 +63,9 @@ SystemRuntime::SystemRuntime(board::Board& board,
           this,
           firmware_name,
           firmware_version,
+          nullptr,
+          &SystemRuntime::on_get_stats,
+          this,
       }) {}
 
 void SystemRuntime::on_inject_button(void* user_data, const drivers::ButtonEvent& event) {
@@ -70,6 +74,22 @@ void SystemRuntime::on_inject_button(void* user_data, const drivers::ButtonEvent
 
 void SystemRuntime::on_ui_changed(void* user_data) {
     static_cast<SystemRuntime*>(user_data)->screen_router_.mark_dirty();
+}
+
+bool SystemRuntime::on_get_stats(void* user_data, cli::RuntimeStats& out) {
+    const auto* self = static_cast<const SystemRuntime*>(user_data);
+    out.avg_1m_millihz = self->loop_freq_.avg_millihz();
+    out.recent_1s_millihz = self->loop_freq_.recent_1s_millihz();
+    out.window_seconds = self->loop_freq_.window_seconds();
+    out.total_ticks = self->loop_freq_.total_ticks();
+    out.next_sleep_us = self->next_wakeup_interval_us();
+    out.brightness = self->applied_brightness_;
+    out.scan_running = self->display_.is_scan_running();
+    out.night_blanked = self->night_mode_service_.is_screen_blanked();
+    out.sound_playing = self->sound_service_.is_playing();
+    out.buttons_active = self->buttons_.has_active_state();
+    out.usb_connected = self->board_.is_usb_serial_connected();
+    return true;
 }
 
 void SystemRuntime::init(uint64_t now_us) {
@@ -95,6 +115,7 @@ void SystemRuntime::init(uint64_t now_us) {
 }
 
 void SystemRuntime::tick(uint64_t now_us) {
+    loop_freq_.record_tick(now_us);
     poll_usb_cli(now_us);
     poll_buttons(now_us);
     update_services(now_us);
@@ -111,9 +132,6 @@ uint64_t SystemRuntime::next_wakeup_interval_us() const {
     }
     if (buttons_.has_active_state()) {
         return 5'000;
-    }
-    if (board_.is_usb_serial_connected()) {
-        return 10'000;
     }
     return 1'000'000;  // Blanked and idle: sleep up to 1 s between invariant/RTC checks.
 }
