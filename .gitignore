@@ -9,3 +9,6 @@ cmake-build-*/
 *.swp
 *.swo
 *~
+
+todo.org
+tools/__pycache__/
