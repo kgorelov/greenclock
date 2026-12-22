@@ -110,12 +110,46 @@ void test_alarm_snooze_and_dismiss_swallowing() {
     assert(!alarm.is_ringing() && alarm.is_snoozed() && !piezo.active);
     assert(router.active_owner(drivers::Button::Back) == app::GestureOwner::Ui);
 
-    // 2. While snoozed (and not night-blanked), normal UI click passes through.
+    // 2. While snoozed (and not night-blanked), normal UI clicks pass through.
     t += 100'000ULL;
     drive_short_click(bsm, router, 1, t);
     assert(app.events.size() == 3);
     assert(app.events[2].button == drivers::Button::Next);
     assert(app.events[2].type == drivers::ButtonEventType::Click);
+    app.events.clear();
+
+    // Short Back click while snoozed also passes through and keeps alarm snoozed.
+    t += 100'000ULL;
+    drive_short_click(bsm, router, 0, t);
+    assert(app.events.size() == 3);
+    assert(app.events[2].button == drivers::Button::Back);
+    assert(app.events[2].type == drivers::ButtonEventType::Click);
+    assert(alarm.is_snoozed());
+    app.events.clear();
+
+    // Long press on Next while snoozed passes through and keeps alarm snoozed.
+    t += 100'000ULL;
+    drive_long_press(bsm, router, 1, t);
+    assert(!app.events.empty());
+    assert(alarm.is_snoozed());
+    app.events.clear();
+
+    // Long press on Back/Cancel while snoozed cancels the snooze and swallows
+    // LongPress/Repeat/Release.
+    t += 100'000ULL;
+    drive_long_press(bsm, router, 0, t);
+    assert(alarm.state() == services::AlarmState::Idle);
+    assert(!alarm.is_snoozed());
+    assert(!piezo.active);
+    assert(router.active_owner(drivers::Button::Back) == app::GestureOwner::Ui);
+    assert(app.events.size() == 1);
+    assert(app.events[0].type == drivers::ButtonEventType::Press);
+    app.events.clear();
+
+    // Long press on Back when alarm is Idle passes through normally.
+    t += 100'000ULL;
+    drive_long_press(bsm, router, 0, t);
+    assert(app.events.size() >= 3);
     app.events.clear();
 
     // 3. Re-ring and test hardware long press on Next -> dismisses and leaks zero events.

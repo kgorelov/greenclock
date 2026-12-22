@@ -76,6 +76,17 @@ bool InputRouter::handle_event(const drivers::ButtonEvent& event) {
         return true;
     }
 
+    // Allow long-pressing Back/Cancel to dismiss a snoozed alarm without
+    // swallowing short Back clicks needed for normal UI navigation.
+    if (owner == GestureOwner::Ui &&
+        event.button == drivers::Button::Back &&
+        event.type == drivers::ButtonEventType::LongPress &&
+        alarm_.is_snoozed()) {
+        alarm_.dismiss();
+        gesture.owner = GestureOwner::Alarm;
+        return true;
+    }
+
     app_.handle_event(event);
     if (gesture_finished) {
         gesture = ButtonGestureState{};
