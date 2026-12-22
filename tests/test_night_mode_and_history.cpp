@@ -59,10 +59,15 @@ void test_night_mode_window_and_wake() {
     assert(!nm.is_screen_blanked());
     assert(nm.brightness_state() == services::NightBrightnessState::Normal);
 
-    // ForceOn override works during daytime.
+    // ForceOn override works during daytime and blanks immediately even if woken.
     nm.set_override(NightOverride::ForceOn);
     nm.process(&day, 6'000'000 + NightModeService::kWakeDurationUs);
     assert(nm.is_active());
+    assert(nm.is_screen_blanked());
+
+    assert(nm.wake_on_button(7'000'000 + NightModeService::kWakeDurationUs));
+    assert(nm.is_screen_dimmed_wake());
+    nm.set_override(NightOverride::ForceOn);
     assert(nm.is_screen_blanked());
 }
 

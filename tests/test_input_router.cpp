@@ -42,7 +42,9 @@ public:
     void process(uint64_t) override {}
     void render(ui::Canvas&) override {}
     bool needs_render() const override { return false; }
+    bool is_editing() const override { return editing; }
 
+    bool editing = false;
     std::vector<drivers::ButtonEvent> events;
 };
 
@@ -127,11 +129,14 @@ void test_alarm_snooze_and_dismiss_swallowing() {
     assert(alarm.is_snoozed());
     app.events.clear();
 
-    // Long press on Next while snoozed passes through and keeps alarm snoozed.
+    // Long press on Next while snoozed toggles enforced night mode and keeps alarm snoozed.
     t += 100'000ULL;
     drive_long_press(bsm, router, 1, t);
-    assert(!app.events.empty());
     assert(alarm.is_snoozed());
+    assert(night_mode.override_mode() == services::NightOverride::ForceOn);
+    assert(night_mode.is_screen_blanked());
+    night_mode.set_override(services::NightOverride::Auto);
+    night_mode.process(nullptr, t);
     app.events.clear();
 
     // Long press on Back/Cancel while snoozed cancels the snooze and swallows
@@ -268,12 +273,73 @@ void test_simultaneous_buttons_and_settings_coordinator() {
     assert(sound.ui_muted());
 }
 
+void test_long_press_next_toggles_forced_night_mode() {
+    MockPiezo piezo;
+    services::SoundService sound(piezo);
+    services::AlarmService alarm(sound);
+    services::NightModeService night_mode;
+    RecordingApp app;
+    app::InputRouter router(alarm, night_mode, app);
+
+    drivers::ButtonStateMachine bsm;
+    uint64_t t = 1'000'000ULL;
+    bsm.update({false, false, false}, t);
+    t += 50'000ULL;
+
+    assert(night_mode.override_mode() == services::NightOverride::Auto);
+    assert(!night_mode.is_active());
+
+    // Short Next click passes through and does not enable forced night mode.
+    drive_short_click(bsm, router, 1, t);
+    assert(app.events.size() == 3);
+    assert(night_mode.override_mode() == services::NightOverride::Auto);
+    app.events.clear();
+
+    // Long press on Next while editing passes through for auto-repeat.
+    app.editing = true;
+    t += 100'000ULL;
+    drive_long_press(bsm, router, 1, t);
+    assert(app.events.size() >= 3);
+    assert(night_mode.override_mode() == services::NightOverride::Auto);
+    app.editing = false;
+    app.events.clear();
+
+    // Long press on Next outside edit mode forces night mode on and blanks immediately.
+    t += 100'000ULL;
+    drive_long_press(bsm, router, 1, t);
+    assert(night_mode.override_mode() == services::NightOverride::ForceOn);
+    assert(night_mode.is_active());
+    assert(night_mode.is_screen_blanked());
+    assert(router.active_owner(drivers::Button::Next) == app::GestureOwner::Ui);
+    assert(app.events.size() == 1);
+    assert(app.events[0].type == drivers::ButtonEventType::Press);
+    app.events.clear();
+
+    // First click wakes the blanked screen and is swallowed.
+    t += 100'000ULL;
+    drive_short_click(bsm, router, 0, t);
+    assert(app.events.empty());
+    assert(night_mode.is_screen_dimmed_wake());
+
+    // Another long press on Next turns enforced night mode off (returns to Auto).
+    t += 100'000ULL;
+    drive_long_press(bsm, router, 1, t);
+    assert(night_mode.override_mode() == services::NightOverride::Auto);
+    assert(router.active_owner(drivers::Button::Next) == app::GestureOwner::Ui);
+    assert(app.events.size() == 1);
+    assert(app.events[0].type == drivers::ButtonEventType::Press);
+    night_mode.process(nullptr, t);
+    assert(!night_mode.is_active());
+    assert(!night_mode.is_screen_blanked());
+}
+
 }  // namespace
 
 int main() {
     test_alarm_snooze_and_dismiss_swallowing();
     test_night_mode_wake_swallowing_and_priority();
     test_simultaneous_buttons_and_settings_coordinator();
+    test_long_press_next_toggles_forced_night_mode();
 
     std::printf("All InputRouter and SettingsCoordinator tests passed.\n");
     return 0;

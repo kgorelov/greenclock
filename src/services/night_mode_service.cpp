@@ -13,6 +13,7 @@ void NightModeService::set_override(NightOverride mode) {
         woken_ = false;
     } else if (override_ == NightOverride::ForceOn) {
         active_ = true;
+        woken_ = false;
     }
 }
 

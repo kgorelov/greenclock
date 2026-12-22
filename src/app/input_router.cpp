@@ -87,6 +87,21 @@ bool InputRouter::handle_event(const drivers::ButtonEvent& event) {
         return true;
     }
 
+    // Allow long-pressing Next (when not editing a field) to toggle enforced
+    // night mode without swallowing short Next clicks or edit auto-repeat.
+    if (owner == GestureOwner::Ui &&
+        event.button == drivers::Button::Next &&
+        event.type == drivers::ButtonEventType::LongPress &&
+        !app_.is_editing()) {
+        if (night_mode_.override_mode() == services::NightOverride::ForceOn) {
+            night_mode_.set_override(services::NightOverride::Auto);
+        } else {
+            night_mode_.set_override(services::NightOverride::ForceOn);
+        }
+        gesture.owner = GestureOwner::NightWake;
+        return true;
+    }
+
     app_.handle_event(event);
     if (gesture_finished) {
         gesture = ButtonGestureState{};

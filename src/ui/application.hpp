@@ -16,6 +16,7 @@ public:
     virtual void process(uint64_t now_us) = 0;
     virtual void render(Canvas& canvas) = 0;
     virtual bool needs_render() const = 0;
+    virtual bool is_editing() const { return false; }
     virtual ~IApplication() = default;
 };
 

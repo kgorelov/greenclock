@@ -49,6 +49,7 @@ public:
     void process(uint64_t now_us) override;
     void render(ui::Canvas& canvas) override;
     bool needs_render() const override { return dirty_; }
+    bool is_editing() const override { return active().is_editing(); }
     void mark_dirty() { dirty_ = true; }
 
     ScreenId active_screen() const { return static_cast<ScreenId>(active_idx_); }
