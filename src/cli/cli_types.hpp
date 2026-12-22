@@ -89,7 +89,7 @@ struct CliServices {
     void (*on_ui_changed)(void* user_data) = nullptr;
     void* ui_user_data = nullptr;
     const char* firmware_name = "pico_clock_green";
-    const char* firmware_version = "0.1.0";
+    const char* firmware_version = "";
     SoundLab* sound_lab = nullptr;
     bool (*get_runtime_stats)(void* user_data, RuntimeStats& out) = nullptr;
     void* stats_user_data = nullptr;

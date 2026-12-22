@@ -4,9 +4,10 @@ set(PICO_BOARD pico CACHE STRING "Board type")
 set(PICO_PLATFORM rp2040 CACHE STRING "Target platform")
 
 include(cmake/pico_sdk_import.cmake)
+include(cmake/git_version.cmake)
 
 project(pico_clock_green
-    VERSION 0.1.0
+    VERSION ${GREENCLOCK_VERSION_NUMERIC}
     DESCRIPTION "Waveshare Pico-Clock-Green firmware"
     LANGUAGES C CXX ASM
 )
@@ -77,7 +78,7 @@ target_include_directories(pico_clock_green PRIVATE
 
 target_compile_definitions(pico_clock_green PRIVATE
     FIRMWARE_NAME="pico_clock_green"
-    FIRMWARE_VERSION="${PROJECT_VERSION}"
+    FIRMWARE_VERSION="${GREENCLOCK_VERSION}"
 )
 
 target_compile_options(pico_clock_green PRIVATE

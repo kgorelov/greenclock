@@ -13,10 +13,6 @@
 #define FIRMWARE_NAME "pico_clock_green"
 #endif
 
-#ifndef FIRMWARE_VERSION
-#define FIRMWARE_VERSION "0.1.0"
-#endif
-
 namespace board {
 
 void init_output_pin(uint32_t pin, bool initial_level) {

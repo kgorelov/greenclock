@@ -9,6 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(ENABLE_SANITIZERS "Enable ASan and UBSan for host unit tests" ON)
 
 set(ROOT_DIR "${CMAKE_CURRENT_LIST_DIR}/..")
+include("${ROOT_DIR}/cmake/git_version.cmake")
 
 add_library(greenclock_host_core STATIC
     "${ROOT_DIR}/src/app/input_router.cpp"
@@ -51,6 +52,11 @@ add_library(greenclock_host_core STATIC
     "${ROOT_DIR}/src/apps/screens/temp_screen.cpp"
     "${ROOT_DIR}/src/apps/screens/temp_history_screen.cpp"
     "${ROOT_DIR}/src/apps/screens/settings_screen.cpp"
+)
+
+target_compile_definitions(greenclock_host_core PUBLIC
+    FIRMWARE_NAME="pico_clock_green"
+    FIRMWARE_VERSION="${GREENCLOCK_VERSION}"
 )
 
 target_include_directories(greenclock_host_core PUBLIC
